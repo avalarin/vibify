@@ -8,6 +8,24 @@ export interface InviteCreated {
   url: string;
 }
 
+export interface UserApi {
+  id: string;
+  name: string;
+  description: string;
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  created_at: string;
+}
+
+export interface CreateApiRequest {
+  name: string;
+  description: string;
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+}
+
 export const api = {
   async requestCode(email: string): Promise<void> {
     const res = await fetch('/api/auth/request-code', {
@@ -70,5 +88,42 @@ export const api = {
     const res = await fetch('/api/admin/invites', { method: 'POST' });
     if (!res.ok) throw new Error('Failed to create invite');
     return res.json();
+  },
+
+  async listApis(): Promise<UserApi[]> {
+    const res = await fetch('/api/admin/apis');
+    if (!res.ok) throw new Error('Failed to list APIs');
+    return res.json();
+  },
+
+  async createApi(data: CreateApiRequest): Promise<UserApi> {
+    const res = await fetch('/api/admin/apis', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error((body as { error?: string }).error ?? 'Failed to create API');
+    }
+    return res.json();
+  },
+
+  async updateApi(id: string, data: CreateApiRequest): Promise<UserApi> {
+    const res = await fetch(`/api/admin/apis/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error((body as { error?: string }).error ?? 'Failed to update API');
+    }
+    return res.json();
+  },
+
+  async deleteApi(id: string): Promise<void> {
+    const res = await fetch(`/api/admin/apis/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete API');
   },
 };

@@ -3,10 +3,13 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/avalarin/vibify/internal/repository"
 )
@@ -14,13 +17,15 @@ import (
 type ToolSet struct {
 	projectRepo *repository.ProjectRepo
 	fileRepo    *repository.FileRepo
+	apiRepo     *repository.APIRepo
 	baseURL     string
 }
 
-func NewToolSet(projectRepo *repository.ProjectRepo, fileRepo *repository.FileRepo, baseURL string) *ToolSet {
+func NewToolSet(projectRepo *repository.ProjectRepo, fileRepo *repository.FileRepo, apiRepo *repository.APIRepo, baseURL string) *ToolSet {
 	return &ToolSet{
 		projectRepo: projectRepo,
 		fileRepo:    fileRepo,
+		apiRepo:     apiRepo,
 		baseURL:     baseURL,
 	}
 }
@@ -47,6 +52,32 @@ func (ts *ToolSet) ListTools() []ToolDefinition {
 		"properties": {}
 	}`)
 
+	listAPIsSchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {}
+	}`)
+
+	updateAPISchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"id": {"type": "string", "description": "API ID (UUID)"},
+			"name": {"type": "string"},
+			"description": {"type": "string"},
+			"method": {"type": "string"},
+			"url": {"type": "string"},
+			"headers": {"type": "object", "additionalProperties": {"type": "string"}}
+		},
+		"required": ["id", "name", "description", "method", "url", "headers"]
+	}`)
+
+	deleteAPISchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"id": {"type": "string"}
+		},
+		"required": ["id"]
+	}`)
+
 	return []ToolDefinition{
 		{
 			Name:        "publish_page",
@@ -57,6 +88,21 @@ func (ts *ToolSet) ListTools() []ToolDefinition {
 			Name:        "list_pages",
 			Description: "List all published pages for the current user",
 			InputSchema: listSchema,
+		},
+		{
+			Name:        "list_apis",
+			Description: "List all user-defined HTTP APIs",
+			InputSchema: listAPIsSchema,
+		},
+		{
+			Name:        "update_api",
+			Description: "Update an existing user-defined HTTP API by ID",
+			InputSchema: updateAPISchema,
+		},
+		{
+			Name:        "delete_api",
+			Description: "Delete a user-defined HTTP API by ID",
+			InputSchema: deleteAPISchema,
 		},
 	}
 }
@@ -82,6 +128,12 @@ func (ts *ToolSet) CallTool(ctx context.Context, userID uuid.UUID, name string, 
 		return ts.publishPage(ctx, userID, args)
 	case "list_pages":
 		return ts.listPages(ctx, userID)
+	case "list_apis":
+		return ts.listAPIs(ctx, userID)
+	case "update_api":
+		return ts.updateAPI(ctx, userID, args)
+	case "delete_api":
+		return ts.deleteAPI(ctx, userID, args)
 	default:
 		return nil, fmt.Errorf("unknown tool: %s", name)
 	}
@@ -135,6 +187,140 @@ func (ts *ToolSet) listPages(ctx context.Context, userID uuid.UUID) (any, error)
 		fmt.Fprintf(&sb, "- %s: %s\n", p.Name, url)
 	}
 	return textResult(sb.String()), nil
+}
+
+func (ts *ToolSet) listAPIs(ctx context.Context, userID uuid.UUID) (any, error) {
+	apis, err := ts.apiRepo.ListByUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list apis: %w", err)
+	}
+
+	if len(apis) == 0 {
+		return textResult("No APIs defined yet."), nil
+	}
+
+	var sb strings.Builder
+	sb.WriteString("Defined APIs:\n\n")
+	for _, a := range apis {
+		fmt.Fprintf(&sb, "ID: %s\nName: %s\nDescription: %s\n", a.ID.String(), a.Name, a.Description)
+
+		// Collect all template params from URL and header values (deduplicated)
+		paramSet := make(map[string]bool)
+		for _, p := range extractTemplateParams(a.URL) {
+			paramSet[p] = true
+		}
+		for _, v := range a.Headers {
+			for _, p := range extractTemplateParams(v) {
+				paramSet[p] = true
+			}
+		}
+
+		paramsJSON := ""
+		if len(paramSet) > 0 {
+			var paramLines strings.Builder
+			for p := range paramSet {
+				fmt.Fprintf(&paramLines, "        %q: \"<value>\",\n", p)
+			}
+			paramsJSON = paramLines.String()
+			// trim trailing comma+newline from last entry for cleanliness
+		}
+
+		exampleBody := fmt.Sprintf(`{
+  "apiId": %q,
+  "params": {
+%s  }
+}`, a.ID.String(), paramsJSON)
+
+		fmt.Fprintf(&sb, "ExampleCall:\n  POST /api/proxy/call\n  %s\n\n", strings.ReplaceAll(exampleBody, "\n", "\n  "))
+	}
+	return textResult(sb.String()), nil
+}
+
+func (ts *ToolSet) updateAPI(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
+	var params struct {
+		ID          string            `json:"id"`
+		Name        string            `json:"name"`
+		Description string            `json:"description"`
+		Method      string            `json:"method"`
+		URL         string            `json:"url"`
+		Headers     map[string]string `json:"headers"`
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+
+	id, err := uuid.Parse(params.ID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid api id: %w", err)
+	}
+
+	// Verify ownership
+	existing, err := ts.apiRepo.FindByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("api not found: %w", err)
+	}
+	if existing.UserID != userID {
+		return nil, fmt.Errorf("api not found")
+	}
+
+	if params.Headers == nil {
+		params.Headers = make(map[string]string)
+	}
+
+	a, err := ts.apiRepo.Update(ctx, id, userID, params.Name, params.Description, params.Method, params.URL, params.Headers)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("api not found")
+		}
+		return nil, fmt.Errorf("update api: %w", err)
+	}
+
+	return textResult(fmt.Sprintf("API updated successfully.\nID: %s\nName: %s", a.ID.String(), a.Name)), nil
+}
+
+func (ts *ToolSet) deleteAPI(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
+	var params struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+
+	id, err := uuid.Parse(params.ID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid api id: %w", err)
+	}
+
+	// Verify ownership
+	existing, err := ts.apiRepo.FindByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("api not found: %w", err)
+	}
+	if existing.UserID != userID {
+		return nil, fmt.Errorf("api not found")
+	}
+
+	if err := ts.apiRepo.Delete(ctx, id, userID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("api not found")
+		}
+		return nil, fmt.Errorf("delete api: %w", err)
+	}
+
+	return textResult(fmt.Sprintf("API deleted successfully.\nID: %s\nName: %s", existing.ID.String(), existing.Name)), nil
+}
+
+var templateParamReMCP = regexp.MustCompile(`\{(\w+)\}`)
+
+func extractTemplateParams(s string) []string {
+	matches := templateParamReMCP.FindAllStringSubmatch(s, -1)
+	result := make([]string, 0, len(matches))
+	for _, m := range matches {
+		if len(m) >= 2 {
+			result = append(result, m[1])
+		}
+	}
+	return result
 }
 
 func detectContentType(filename string) string {

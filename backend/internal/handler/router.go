@@ -21,6 +21,8 @@ func NewRouter(
 	inviteHandler *InviteHandler,
 	pagesHandler *PagesHandler,
 	mcpHandler *MCPHandler,
+	apisHandler *APIsHandler,
+	proxyHandler *ProxyHandler,
 	sessionStore *middleware.Store,
 ) http.Handler {
 	r := chi.NewRouter()
@@ -58,6 +60,11 @@ func NewRouter(
 		r.Use(middleware.RequireAuth(sessionStore))
 		r.Get("/api/admin/me", adminHandler.Me)
 		r.Post("/api/admin/invites", inviteHandler.CreateInvite)
+		r.Get("/api/admin/apis", apisHandler.List)
+		r.Post("/api/admin/apis", apisHandler.Create)
+		r.Put("/api/admin/apis/{id}", apisHandler.Update)
+		r.Delete("/api/admin/apis/{id}", apisHandler.Delete)
+		r.Post("/api/proxy/call", proxyHandler.Call)
 	})
 
 	// SPA fallback
