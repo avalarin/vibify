@@ -63,11 +63,34 @@ if [ -n "${NETWORK:-}" ]; then
   RUN_ARGS+=(--network "$NETWORK")
 fi
 
-# Pass the secrets env file into the container
-if [ -n "${APP_ENV_FILE:-}" ]; then
+# Resolve secrets env file — either from a Docker volume or a direct host path.
+if [ -n "${APP_VOLUME:-}" ]; then
+  # Resolve the Docker volume mountpoint on the host, then build the file path.
+  VOLUME_MOUNTPOINT=$(docker volume inspect "${APP_VOLUME}" --format '{{.Mountpoint}}' 2>/dev/null || true)
+  if [ -z "$VOLUME_MOUNTPOINT" ]; then
+    echo "ERROR: Docker volume '${APP_VOLUME}' not found."
+    echo "Create it: docker volume create ${APP_VOLUME}"
+    exit 1
+  fi
+  RESOLVED_ENV_FILE="${VOLUME_MOUNTPOINT}/${APP_ENV_FILENAME:-app.env}"
+  if [ ! -f "$RESOLVED_ENV_FILE" ]; then
+    echo "ERROR: ${APP_ENV_FILENAME:-app.env} not found in volume '${APP_VOLUME}' (${RESOLVED_ENV_FILE})"
+    echo ""
+    echo "Write it into the volume:"
+    echo "  docker run --rm -v ${APP_VOLUME}:/vol alpine sh -c \\"
+    echo "    \"cat > /vol/app.env << 'EOF'"
+    echo "  DB_URL=postgres://vibify:STRONG_PASSWORD@host/vibify?sslmode=disable"
+    echo "  PUBLIC_BASE_URL=https://your-domain.com"
+    echo "  ADMIN_PASSWORD=STRONG_PASSWORD"
+    echo "  PORT=8080"
+    echo "  EOF\""
+    exit 1
+  fi
+  RUN_ARGS+=(--env-file "$RESOLVED_ENV_FILE")
+elif [ -n "${APP_ENV_FILE:-}" ]; then
+  # Fallback: direct host path.
   if [ ! -f "$APP_ENV_FILE" ]; then
     echo "ERROR: APP_ENV_FILE not found at ${APP_ENV_FILE}"
-    echo "Create it with DB_URL, PUBLIC_BASE_URL, ADMIN_PASSWORD, PORT."
     exit 1
   fi
   RUN_ARGS+=(--env-file "$APP_ENV_FILE")

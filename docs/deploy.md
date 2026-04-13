@@ -26,30 +26,20 @@ The deploy flow: build a `linux/amd64` Docker image locally → push to GHCR →
 
 SSH into the server and run the following **once**.
 
-### 1. Create the Docker network
+### 1. Ensure the `webserver` Docker network exists
 
-All Vibify containers (app + postgres) communicate over a shared network.
-If you use nginx/Caddy as a reverse proxy, add it to the same network.
-
-```bash
-docker network create vibify-network
-```
-
-### 2. Start PostgreSQL
+Vibify joins the existing `webserver` network where your reverse proxy (nginx/Caddy) runs.
 
 ```bash
-docker run -d \
-  --name vibify-db \
-  --network vibify-network \
-  --restart unless-stopped \
-  -v vibify-pgdata:/var/lib/postgresql/data \
-  -e POSTGRES_USER=vibify \
-  -e POSTGRES_PASSWORD=CHANGE_ME \
-  -e POSTGRES_DB=vibify \
-  postgres:16-alpine
+docker network create webserver   # skip if already exists
 ```
 
-Replace `CHANGE_ME` with a strong password. The volume `vibify-pgdata` persists data across deploys.
+### 2. Ensure PostgreSQL is reachable from Docker containers
+
+PostgreSQL runs separately. Make sure the `DB_URL` you set in step 4 is reachable from inside the `webserver` Docker network. Common options:
+
+- If postgres runs on the **host**: use `host.docker.internal` (works on Docker Desktop) or the server's LAN IP. On Linux you may need `--add-host=host.docker.internal:host-gateway` — handled automatically via `NETWORK=webserver` if the network has host access.
+- If postgres runs as another **Docker container**: make sure it is attached to the `webserver` network and use its container name in `DB_URL`.
 
 ### 3. Create the deploy directory
 
@@ -59,27 +49,36 @@ mkdir -p /opt/vibify
 
 ### 4. Create the app secrets file
 
-This file is **never committed to git**. It lives only on the server.
+Secrets are stored in a Docker volume (`vibify`) so they are never on the host filesystem in a predictable path and are not committed to git.
 
+Create the volume (if not already done):
 ```bash
-cat > /opt/vibify/app.env << 'EOF'
-DB_URL=postgres://vibify:CHANGE_ME@vibify-db:5432/vibify?sslmode=disable
-PUBLIC_BASE_URL=https://your-domain.com
-ADMIN_PASSWORD=CHANGE_ME_ADMIN
-PORT=8080
-EOF
+docker volume create vibify
+```
 
-chmod 600 /opt/vibify/app.env
+Write `app.env` into the volume:
+```bash
+docker run --rm -v vibify:/vol alpine sh -c "cat > /vol/app.env << 'EOF'
+DB_URL=postgres://vibify:CHANGE_ME@host/vibify?sslmode=disable
+PUBLIC_BASE_URL=https://your-domain.com
+ADMIN_PASSWORD=CHANGE_ME
+PORT=8080
+EOF"
 ```
 
 Fill in:
-- `DB_URL` — use the same password as set in step 2
+- `DB_URL` — connection string to your PostgreSQL instance
 - `PUBLIC_BASE_URL` — your public HTTPS domain (used in MCP URLs shown to users)
 - `ADMIN_PASSWORD` — the password for the admin panel
 
+To edit later:
+```bash
+docker run --rm -it -v vibify:/vol alpine vi /vol/app.env
+```
+
 ### 5. Set up a reverse proxy
 
-The app container is on `vibify-network` and is reached by its container name `vibify:8080`.
+The app container is on `webserver` and is reached by its container name `vibify:8080`.
 No host port is bound — the reverse proxy routes traffic.
 
 **Caddy** (`/etc/caddy/Caddyfile`):
@@ -93,7 +92,7 @@ Run Caddy in the same Docker network:
 ```bash
 docker run -d \
   --name caddy \
-  --network vibify-network \
+  --network webserver \
   --restart unless-stopped \
   -p 80:80 -p 443:443 \
   -v caddy-data:/data \
@@ -136,7 +135,7 @@ Same command. The script:
 2. Builds `ghcr.io/avalarin/vibify:<version>-<commit>` for `linux/amd64`
 3. Pushes to GHCR
 4. Copies `deploy/docker-prod.env` and `deploy/docker-rollout.sh` to `/opt/vibify/` on the server
-5. Starts the new container on `vibify-network` with secrets from `/opt/vibify/app.env`
+5. Starts the new container on `webserver` with secrets from `/opt/vibify/app.env`
 6. Waits up to 60s for the Docker `HEALTHCHECK` to pass (`GET /health`)
 7. Removes the old container, renames the new one to `vibify`
 8. If health check fails: old container keeps running, new one is removed
