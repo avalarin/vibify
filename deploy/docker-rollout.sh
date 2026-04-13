@@ -87,6 +87,8 @@ if [ -n "${APP_VOLUME:-}" ]; then
     exit 1
   fi
   RUN_ARGS+=(--env-file "$RESOLVED_ENV_FILE")
+  # Also mount the volume into the container so files like SSL certs are accessible.
+  RUN_ARGS+=(-v "${APP_VOLUME}:/run/secrets:ro")
 elif [ -n "${APP_ENV_FILE:-}" ]; then
   # Fallback: direct host path.
   if [ ! -f "$APP_ENV_FILE" ]; then
