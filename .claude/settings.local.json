@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Skill(plannotator-annotate)",
+      "WebSearch",
+      "WebFetch(domain:github.com)",
+      "Bash(go mod:*)",
+      "Bash(echo \"EXIT: $?\")",
+      "Bash(go build:*)",
+      "Bash(npm install:*)",
+      "Bash(npm run:*)",
+      "Bash(go vet:*)",
+      "Bash(golangci-lint --version)",
+      "Bash(golangci-lint run:*)",
+      "Bash(golangci-lint help:*)"
+    ]
+  }
+}

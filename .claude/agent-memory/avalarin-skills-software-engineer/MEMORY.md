@@ -1,0 +1,2 @@
+- [Project: Vibify](project_vibify.md) — greenfield MCP-based static site publishing platform (Go + React)
+- [Go embed pattern for migrations](go_embed_migrations.md) — go:embed path constraints and migrate pgx/v5 URL scheme

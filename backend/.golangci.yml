@@ -1,0 +1,27 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck      # unchecked errors
+    - govet         # suspicious code constructs
+    - ineffassign   # unused assignments
+    - staticcheck   # static analysis (includes gosimple)
+    - unused        # unused code
+    - bodyclose     # unclosed HTTP response bodies
+    - noctx         # HTTP requests without context
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/avalarin/vibify
+
+issues:
+  exclude-rules:
+    - linters: [unused]
+      text: "field .* is unused"

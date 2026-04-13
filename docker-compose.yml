@@ -1,0 +1,30 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      DB_URL: postgres://vibify:vibify@db:5432/vibify?sslmode=disable
+      PUBLIC_BASE_URL: http://localhost:8080
+      ADMIN_PASSWORD: admin
+      PORT: "8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vibify
+      POSTGRES_PASSWORD: vibify
+      POSTGRES_DB: vibify
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vibify"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:

@@ -1,0 +1,102 @@
+package handler
+
+import (
+	"embed"
+	"io/fs"
+	"net/http"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+	chimiddleware "github.com/go-chi/chi/v5/middleware"
+
+	"github.com/avalarin/vibify/internal/middleware"
+)
+
+//go:embed static
+var staticFiles embed.FS
+
+func NewRouter(
+	authHandler *AuthHandler,
+	adminHandler *AdminHandler,
+	pagesHandler *PagesHandler,
+	mcpHandler *MCPHandler,
+	sessionStore *middleware.Store,
+) http.Handler {
+	r := chi.NewRouter()
+
+	r.Use(chimiddleware.Logger)
+	r.Use(chimiddleware.Recoverer)
+	r.Use(corsMiddleware)
+
+	// Public page serving
+	r.Get("/p/{publicID}", pagesHandler.ServeRoot)
+	r.Get("/p/{publicID}/{filename}", pagesHandler.ServeFile)
+
+	// MCP endpoints (auth via token in URL)
+	r.Get("/mcp/{token}/sse", mcpHandler.SSE)
+	r.Post("/mcp/{token}/message", mcpHandler.Message)
+
+	// Auth API
+	r.Post("/api/login", authHandler.Login)
+	r.Post("/api/logout", authHandler.Logout)
+
+	// Admin API (requires session auth)
+	r.Group(func(r chi.Router) {
+		r.Use(middleware.RequireAuth(sessionStore))
+		r.Get("/api/admin/me", adminHandler.Me)
+	})
+
+	// SPA fallback
+	r.Get("/*", spaHandler())
+
+	return r
+}
+
+func corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func spaHandler() http.HandlerFunc {
+	subFS, err := fs.Sub(staticFiles, "static")
+	if err != nil {
+		panic(err)
+	}
+	fileServer := http.FileServer(http.FS(subFS))
+
+	return func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+
+		// Check if it looks like a static asset (has a file extension)
+		if hasFileExtension(path) {
+			fileServer.ServeHTTP(w, r)
+			return
+		}
+
+		// For all SPA routes, serve index.html
+		indexFile, err := staticFiles.ReadFile("static/index.html")
+		if err != nil {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(indexFile)
+	}
+}
+
+func hasFileExtension(path string) bool {
+	base := path
+	if idx := strings.LastIndex(path, "/"); idx >= 0 {
+		base = path[idx+1:]
+	}
+	return strings.Contains(base, ".")
+}
