@@ -45,6 +45,7 @@ export default function LoginPage() {
       <div style={styles.card}>
         <h1 style={styles.title}>Vibify</h1>
         <p style={styles.subtitle}>Sign in to your account</p>
+        <p style={styles.inviteNote}>Access is invite-only for now. Enter your email and we'll send you a login code.</p>
 
         {step === 'email' && (
           <form onSubmit={handleEmailSubmit} style={styles.form}>
@@ -59,6 +60,7 @@ export default function LoginPage() {
                 required
                 autoFocus
               />
+              <span style={styles.fieldHint}>We'll send a one-time login code to this address.</span>
             </div>
             {error && <p style={styles.error}>{error}</p>}
             <button type="submit" style={styles.button} disabled={loading}>
@@ -133,7 +135,18 @@ const styles: Record<string, React.CSSProperties> = {
   subtitle: {
     color: '#888888',
     fontSize: '14px',
-    margin: '0 0 32px 0',
+    margin: '0 0 8px 0',
+  },
+  inviteNote: {
+    color: '#666666',
+    fontSize: '13px',
+    lineHeight: 1.5,
+    margin: '0 0 24px 0',
+  },
+  fieldHint: {
+    color: '#666666',
+    fontSize: '12px',
+    lineHeight: 1.4,
   },
   form: {
     display: 'flex',

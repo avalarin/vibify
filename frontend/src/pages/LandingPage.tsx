@@ -15,6 +15,7 @@ const translations = {
       headline: 'Build websites\nin minutes',
       sub: 'Vibify is an MCP-enabled tool that lets your AI agent publish beautiful web pages instantly — no coding required.',
       cta: 'Get Started',
+      inviteNote: 'Access is currently invite-only.',
     },
     usecases: {
       heading: 'What you can build',
@@ -45,12 +46,7 @@ const translations = {
         {
           num: '2',
           title: 'Connect your AI agent',
-          desc: 'Add Vibify as an MCP server in Claude Desktop or Claude Code using the URL from your dashboard. Two tools become available to your agent:',
-          tools: [
-            { name: 'publish_page', desc: 'Publish or update a static HTML page' },
-            { name: 'list_pages', desc: 'List all your published pages with their public URLs' },
-          ],
-          clients: 'Works with Claude Desktop, Claude Code, and any agent that supports remote MCP servers over SSE.',
+          desc: 'Add Vibify as an MCP server in Claude Desktop, Claude Code, or any agent that supports remote MCP servers over SSE. Use the URL from your dashboard.',
         },
         {
           num: '3',
@@ -87,8 +83,10 @@ const translations = {
     },
     modal: {
       title: 'Sign in to Vibify',
+      inviteNote: 'Access is invite-only for now. If you have an account, enter your email below.',
       emailLabel: 'Email',
       emailPlaceholder: 'you@example.com',
+      emailHint: 'We\'ll send a one-time login code to this address.',
       sendCode: 'Send code',
       sending: 'Sending code...',
       codeLabel: 'Code',
@@ -110,6 +108,7 @@ const translations = {
       headline: 'Создавайте сайты\nза минуты',
       sub: 'Vibify — инструмент с поддержкой MCP, который позволяет вашему AI агенту мгновенно публиковать красивые веб-страницы. Без написания кода.',
       cta: 'Начать',
+      inviteNote: 'Доступ только по приглашениям.',
     },
     usecases: {
       heading: 'Что можно создать',
@@ -140,12 +139,7 @@ const translations = {
         {
           num: '2',
           title: 'Подключите AI агента',
-          desc: 'Добавьте Vibify как MCP-сервер в Claude Desktop или Claude Code, используя URL с дашборда. Агенту станут доступны два инструмента:',
-          tools: [
-            { name: 'publish_page', desc: 'Опубликовать или обновить статическую HTML-страницу' },
-            { name: 'list_pages', desc: 'Получить список всех опубликованных страниц с публичными URL' },
-          ],
-          clients: 'Работает с Claude Desktop, Claude Code и любым агентом, поддерживающим удалённые MCP-серверы через SSE.',
+          desc: 'Добавьте Vibify как MCP-сервер в Claude Desktop, Claude Code или любой агент с поддержкой удалённых MCP-серверов через SSE. Используйте URL с дашборда.',
         },
         {
           num: '3',
@@ -182,8 +176,10 @@ const translations = {
     },
     modal: {
       title: 'Войдите в Vibify',
+      inviteNote: 'Вход доступен только по приглашению. Если у вас есть аккаунт, введите email ниже.',
       emailLabel: 'Email',
       emailPlaceholder: 'you@example.com',
+      emailHint: 'На этот адрес придёт одноразовый код для входа.',
       sendCode: 'Отправить код',
       sending: 'Отправляем код…',
       codeLabel: 'Код',
@@ -414,6 +410,7 @@ export default function LandingPage() {
         <button style={styles.heroCta} onClick={openModal}>
           {tx.hero.cta}
         </button>
+        <p style={styles.heroInviteNote}>{tx.hero.inviteNote}</p>
       </section>
 
       {/* ── Use Cases ── */}
@@ -453,19 +450,6 @@ export default function LandingPage() {
               <div style={styles.stepBody}>
                 <h3 style={styles.stepTitle}>{step.title}</h3>
                 <p style={styles.stepDesc}>{step.desc}</p>
-                {step.tools && (
-                  <div style={styles.toolsBlock}>
-                    {step.tools.map(tool => (
-                      <div key={tool.name} style={styles.toolRow}>
-                        <code style={styles.toolCode}>{tool.name}</code>
-                        <span style={styles.toolRowDesc}>{tool.desc}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {step.clients && (
-                  <p style={styles.stepClients}>{step.clients}</p>
-                )}
               </div>
             </div>
           ))}
@@ -520,6 +504,7 @@ export default function LandingPage() {
               ✕
             </button>
             <h2 id="modal-title" style={styles.modalTitle}>{tx.modal.title}</h2>
+            <p style={styles.modalInviteNote}>{tx.modal.inviteNote}</p>
 
             {loginStep === 'email' && (
               <form onSubmit={handleEmailSubmit} style={styles.form}>
@@ -534,6 +519,7 @@ export default function LandingPage() {
                     required
                     autoFocus
                   />
+                  <span style={styles.fieldHint}>{tx.modal.emailHint}</span>
                 </div>
                 {loginError && <p style={styles.error}>{loginError}</p>}
                 <button
@@ -706,6 +692,11 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 600,
     marginTop: '8px',
     padding: '14px 36px',
+  },
+  heroInviteNote: {
+    color: '#555555',
+    fontSize: '13px',
+    margin: '4px 0 0 0',
   },
 
   // Shared section
@@ -889,7 +880,18 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: '20px',
     fontWeight: 700,
     letterSpacing: '-0.3px',
-    margin: '0 0 28px 0',
+    margin: '0 0 8px 0',
+  },
+  modalInviteNote: {
+    color: '#666666',
+    fontSize: '13px',
+    lineHeight: 1.5,
+    margin: '0 0 20px 0',
+  },
+  fieldHint: {
+    color: '#666666',
+    fontSize: '12px',
+    lineHeight: 1.4,
   },
   form: {
     display: 'flex',
@@ -1007,42 +1009,5 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: '14px',
     lineHeight: 1.65,
     margin: 0,
-  },
-  toolsBlock: {
-    backgroundColor: '#1a1a1a',
-    border: '1px solid #2a2a2a',
-    borderRadius: '8px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '0',
-    marginTop: '12px',
-    overflow: 'hidden',
-  },
-  toolRow: {
-    alignItems: 'center',
-    borderBottom: '1px solid #2a2a2a',
-    display: 'flex',
-    flexWrap: 'wrap' as const,
-    gap: '8px',
-    padding: '10px 14px',
-  },
-  toolCode: {
-    backgroundColor: '#262626',
-    borderRadius: '4px',
-    color: '#a78bfa',
-    fontFamily: 'monospace',
-    fontSize: '13px',
-    padding: '2px 7px',
-    flexShrink: 0,
-  },
-  toolRowDesc: {
-    color: '#888888',
-    fontSize: '13px',
-  },
-  stepClients: {
-    color: '#555555',
-    fontSize: '13px',
-    lineHeight: 1.6,
-    margin: '10px 0 0 0',
   },
 };
