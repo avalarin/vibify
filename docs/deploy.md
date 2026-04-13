@@ -53,28 +53,27 @@ Secrets are stored in a Docker volume (`vibify`) so they are never on the host f
 
 Create the volume (if not already done):
 ```bash
-docker volume create vibify
+docker volume create vibify-data
 ```
 
 Write `app.env` into the volume:
 ```bash
-docker run --rm -v vibify:/vol alpine sh -c "cat > /vol/app.env << 'EOF'
-DB_URL=postgres://vibify:CHANGE_ME@host/vibify?sslmode=disable
+docker run --rm -it -v vibify-data:/vol alpine vi /vol/app.env
+```
+
+Use **DSN format** for `DB_URL` — no URL-encoding needed, passwords with special characters work as-is:
+```ini
+DB_URL=host=YOUR_DB_HOST port=5432 user=YOUR_DB_USER password=YOUR_PASSWORD dbname=vibify sslmode=require sslrootcert=/app/data/certs/ca-certificate.crt
 PUBLIC_BASE_URL=https://your-domain.com
-ADMIN_PASSWORD=CHANGE_ME
+ADMIN_PASSWORD=YOUR_ADMIN_PASSWORD
 PORT=8080
-EOF"
 ```
 
-Fill in:
-- `DB_URL` — connection string to your PostgreSQL instance
+Notes:
+- `DB_URL` — DSN key=value format; `sslrootcert` path is inside the container (`/app/data` = volume `vibify-data`)
 - `PUBLIC_BASE_URL` — your public HTTPS domain (used in MCP URLs shown to users)
-- `ADMIN_PASSWORD` — the password for the admin panel
-
-To edit later:
-```bash
-docker run --rm -it -v vibify:/vol alpine vi /vol/app.env
-```
+- `ADMIN_PASSWORD` — the password for the admin panel; set before first deploy (admin user is seeded on first boot)
+- Omit `sslmode` and `sslrootcert` if your postgres doesn't require SSL
 
 ### 5. Set up a reverse proxy
 
