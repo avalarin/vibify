@@ -34,6 +34,31 @@ const translations = {
         },
       ],
     },
+    howitworks: {
+      heading: 'How it works',
+      steps: [
+        {
+          num: '1',
+          title: 'Sign in',
+          desc: 'Create an account (invite-only for now) and sign in. You\'ll get a personal MCP server URL on your dashboard.',
+        },
+        {
+          num: '2',
+          title: 'Connect your AI agent',
+          desc: 'Add Vibify as an MCP server in Claude Desktop or Claude Code using the URL from your dashboard. Two tools become available to your agent:',
+          tools: [
+            { name: 'publish_page', desc: 'Publish or update a static HTML page' },
+            { name: 'list_pages', desc: 'List all your published pages with their public URLs' },
+          ],
+          clients: 'Works with Claude Desktop, Claude Code, and any agent that supports remote MCP servers over SSE.',
+        },
+        {
+          num: '3',
+          title: 'Ask your agent to build a site',
+          desc: 'Tell your agent what you want — a resume, a calculator, a landing page — and ask it to publish the result to Vibify. Your page goes live at a public URL instantly.',
+        },
+      ],
+    },
     status: {
       heading: 'Current status',
       badge: 'Beta',
@@ -55,8 +80,8 @@ const translations = {
           desc: 'Pages are currently public. We\'re adding per-page access control so you decide who can view them.',
         },
         {
-          title: 'And much more',
-          desc: 'Custom domains, analytics, templates, team workspaces — the roadmap is long and we\'re just getting started.',
+          title: 'Multi-file sites',
+          desc: 'Today each project is a single HTML file. Soon you\'ll be able to add images, stylesheets, and scripts as separate assets.',
         },
       ],
     },
@@ -104,6 +129,31 @@ const translations = {
         },
       ],
     },
+    howitworks: {
+      heading: 'Как это работает',
+      steps: [
+        {
+          num: '1',
+          title: 'Войдите в аккаунт',
+          desc: 'Создайте аккаунт (сейчас только по приглашению) и войдите. На дашборде вы получите персональный URL MCP-сервера.',
+        },
+        {
+          num: '2',
+          title: 'Подключите AI агента',
+          desc: 'Добавьте Vibify как MCP-сервер в Claude Desktop или Claude Code, используя URL с дашборда. Агенту станут доступны два инструмента:',
+          tools: [
+            { name: 'publish_page', desc: 'Опубликовать или обновить статическую HTML-страницу' },
+            { name: 'list_pages', desc: 'Получить список всех опубликованных страниц с публичными URL' },
+          ],
+          clients: 'Работает с Claude Desktop, Claude Code и любым агентом, поддерживающим удалённые MCP-серверы через SSE.',
+        },
+        {
+          num: '3',
+          title: 'Попросите агента создать сайт',
+          desc: 'Опишите агенту, что хотите — резюме, калькулятор, лендинг — и попросите опубликовать результат в Vibify. Страница сразу получит публичный URL.',
+        },
+      ],
+    },
     status: {
       heading: 'Текущий статус',
       badge: 'Бета',
@@ -125,8 +175,8 @@ const translations = {
           desc: 'Сейчас страницы публичны. Мы добавим возможность ограничивать доступ к каждой странице.',
         },
         {
-          title: 'И многое другое',
-          desc: 'Кастомные домены, аналитика, шаблоны, командные пространства — впереди ещё очень много.',
+          title: 'Многофайловые сайты',
+          desc: 'Сейчас каждый проект — это один HTML-файл. Скоро можно будет добавлять картинки, стили и скрипты как отдельные файлы.',
         },
       ],
     },
@@ -385,6 +435,40 @@ export default function LandingPage() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* ── How it works ── */}
+      <section style={styles.section}>
+        <div style={styles.sectionHeader}>
+          <h2 style={styles.sectionHeading}>{tx.howitworks.heading}</h2>
+        </div>
+        <div style={styles.stepsContainer}>
+          {tx.howitworks.steps.map((step, i) => (
+            <div key={i} style={styles.step}>
+              <div style={styles.stepNumWrap}>
+                <span style={styles.stepNum}>{step.num}</span>
+                {i < tx.howitworks.steps.length - 1 && <div style={styles.stepLine} />}
+              </div>
+              <div style={styles.stepBody}>
+                <h3 style={styles.stepTitle}>{step.title}</h3>
+                <p style={styles.stepDesc}>{step.desc}</p>
+                {step.tools && (
+                  <div style={styles.toolsBlock}>
+                    {step.tools.map(tool => (
+                      <div key={tool.name} style={styles.toolRow}>
+                        <code style={styles.toolCode}>{tool.name}</code>
+                        <span style={styles.toolRowDesc}>{tool.desc}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {step.clients && (
+                  <p style={styles.stepClients}>{step.clients}</p>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -868,5 +952,97 @@ const styles: Record<string, React.CSSProperties> = {
   submitBtnDisabled: {
     opacity: 0.6,
     cursor: 'not-allowed',
+  },
+
+  // How it works
+  stepsContainer: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0',
+  },
+  step: {
+    display: 'flex',
+    gap: '20px',
+    alignItems: 'flex-start',
+  },
+  stepNumWrap: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    flexShrink: 0,
+    width: '36px',
+  },
+  stepNum: {
+    backgroundColor: '#6366f1',
+    borderRadius: '50%',
+    color: '#ffffff',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontSize: '14px',
+    fontWeight: 700,
+    height: '36px',
+    width: '36px',
+    flexShrink: 0,
+  },
+  stepLine: {
+    width: '2px',
+    flexGrow: 1,
+    minHeight: '24px',
+    backgroundColor: '#2a2a2a',
+    margin: '4px 0',
+  },
+  stepBody: {
+    paddingBottom: '36px',
+    flex: 1,
+  },
+  stepTitle: {
+    fontSize: '17px',
+    fontWeight: 600,
+    margin: '6px 0 8px 0',
+    letterSpacing: '-0.2px',
+  },
+  stepDesc: {
+    color: '#888888',
+    fontSize: '14px',
+    lineHeight: 1.65,
+    margin: 0,
+  },
+  toolsBlock: {
+    backgroundColor: '#1a1a1a',
+    border: '1px solid #2a2a2a',
+    borderRadius: '8px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0',
+    marginTop: '12px',
+    overflow: 'hidden',
+  },
+  toolRow: {
+    alignItems: 'center',
+    borderBottom: '1px solid #2a2a2a',
+    display: 'flex',
+    flexWrap: 'wrap' as const,
+    gap: '8px',
+    padding: '10px 14px',
+  },
+  toolCode: {
+    backgroundColor: '#262626',
+    borderRadius: '4px',
+    color: '#a78bfa',
+    fontFamily: 'monospace',
+    fontSize: '13px',
+    padding: '2px 7px',
+    flexShrink: 0,
+  },
+  toolRowDesc: {
+    color: '#888888',
+    fontSize: '13px',
+  },
+  stepClients: {
+    color: '#555555',
+    fontSize: '13px',
+    lineHeight: 1.6,
+    margin: '10px 0 0 0',
   },
 };
