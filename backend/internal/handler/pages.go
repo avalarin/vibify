@@ -58,6 +58,12 @@ func (h *PagesHandler) serveFile(w http.ResponseWriter, r *http.Request, publicI
 		return
 	}
 
+	// Sandbox the page: strips same-origin relationship so user-provided HTML
+	// cannot access session cookies or call the admin API.
+	// sandbox strips the same-origin relationship so user-controlled scripts
+	// cannot access admin session cookies or call the admin API.
+	// allow-scripts lets the page's JS run; allow-forms allows form submissions.
+	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups")
 	w.Header().Set("Content-Type", file.ContentType)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(file.Content)

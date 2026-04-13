@@ -11,14 +11,16 @@ import (
 )
 
 type AuthHandler struct {
-	userRepo     *repository.UserRepo
-	sessionStore *middleware.Store
+	userRepo      *repository.UserRepo
+	sessionStore  *middleware.Store
+	secureCookies bool
 }
 
-func NewAuthHandler(userRepo *repository.UserRepo, sessionStore *middleware.Store) *AuthHandler {
+func NewAuthHandler(userRepo *repository.UserRepo, sessionStore *middleware.Store, secureCookies bool) *AuthHandler {
 	return &AuthHandler{
-		userRepo:     userRepo,
-		sessionStore: sessionStore,
+		userRepo:      userRepo,
+		sessionStore:  sessionStore,
+		secureCookies: secureCookies,
 	}
 }
 
@@ -56,6 +58,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		Name:     "session",
 		Value:    token,
 		HttpOnly: true,
+		Secure:   h.secureCookies,
 		Path:     "/",
 		SameSite: http.SameSiteLaxMode,
 	})
@@ -70,10 +73,12 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		h.sessionStore.Delete(cookie.Value)
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name:   "session",
-		Value:  "",
-		MaxAge: -1,
-		Path:   "/",
+		Name:     "session",
+		Value:    "",
+		MaxAge:   -1,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   h.secureCookies,
 	})
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})

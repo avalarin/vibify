@@ -15,6 +15,9 @@ import (
 	"github.com/avalarin/vibify/internal/repository"
 )
 
+// maxBodySize limits MCP message POST bodies to 16 MB to prevent memory exhaustion.
+const maxBodySize = 16 << 20
+
 type session struct {
 	userID uuid.UUID
 	msgCh  chan []byte
@@ -69,6 +72,13 @@ func (s *Server) HandleSSE(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Check flusher support before writing any headers so we can still send an error response.
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming not supported", http.StatusInternalServerError)
+		return
+	}
+
 	sessionID := uuid.New().String()
 	sess := &session{
 		userID: user.ID,
@@ -86,13 +96,7 @@ func (s *Server) HandleSSE(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		http.Error(w, "streaming not supported", http.StatusInternalServerError)
-		return
-	}
-
-	// Send endpoint event so the client knows where to POST messages
+	// Send endpoint event so the client knows where to POST messages.
 	endpointURL := fmt.Sprintf("%s/mcp/%s/message?sessionId=%s", s.baseURL, tokenStr, sessionID)
 	_, _ = fmt.Fprintf(w, "event: endpoint\ndata: %s\n\n", endpointURL)
 	flusher.Flush()
@@ -134,6 +138,13 @@ func (s *Server) HandleMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	sess := val.(*session)
 
+	// Ensure the session belongs to the token owner to prevent cross-user routing.
+	if sess.userID != user.ID {
+		http.Error(w, "session mismatch", http.StatusForbidden)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodySize)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "read error", http.StatusBadRequest)
@@ -146,10 +157,11 @@ func (s *Server) HandleMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Process in a goroutine; response comes back via SSE
-	reqCtx := r.Context()
+	// Detach from the request context so DB work completes even if the client
+	// disconnects after receiving the 202. (context.WithoutCancel is Go 1.21+)
+	dispatchCtx := context.WithoutCancel(r.Context())
 	go func() {
-		resp := s.dispatch(reqCtx, user.ID, &req)
+		resp := s.dispatch(dispatchCtx, user.ID, &req)
 		if resp == nil {
 			return
 		}
@@ -186,7 +198,7 @@ func (s *Server) dispatch(ctx context.Context, userID uuid.UUID, req *Request) *
 		}, nil)
 
 	case "notifications/initialized":
-		// No response needed per MCP spec
+		// No response needed per MCP spec.
 		return nil
 
 	case "tools/list":

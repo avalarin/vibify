@@ -12,7 +12,10 @@
       "Bash(go vet:*)",
       "Bash(golangci-lint --version)",
       "Bash(golangci-lint run:*)",
-      "Bash(golangci-lint help:*)"
+      "Bash(golangci-lint help:*)",
+      "Bash(git rm:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)"
     ]
   }
 }

@@ -1,12 +1,16 @@
 package config
 
-import "os"
+import (
+	"os"
+	"strings"
+)
 
 type Config struct {
-	DBUrl         string
-	PublicBaseURL string
-	AdminPassword string
-	Port          string
+	DBUrl                  string
+	PublicBaseURL          string
+	AdminPassword          string
+	AdminPasswordIsDefault bool
+	Port                   string
 }
 
 func Load() *Config {
@@ -18,6 +22,7 @@ func Load() *Config {
 	}
 	if cfg.AdminPassword == "" {
 		cfg.AdminPassword = "admin"
+		cfg.AdminPasswordIsDefault = true
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"
@@ -26,4 +31,10 @@ func Load() *Config {
 		cfg.PublicBaseURL = "http://localhost:8080"
 	}
 	return cfg
+}
+
+// IsHTTPS reports whether the public base URL uses HTTPS.
+// Used to set the Secure flag on session cookies.
+func (c *Config) IsHTTPS() bool {
+	return strings.HasPrefix(c.PublicBaseURL, "https://")
 }

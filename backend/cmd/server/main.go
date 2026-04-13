@@ -23,6 +23,9 @@ func main() {
 	if cfg.DBUrl == "" {
 		log.Fatal("DB_URL is required")
 	}
+	if cfg.AdminPasswordIsDefault {
+		log.Println("WARNING: ADMIN_PASSWORD env var is not set. Using default password 'admin'. Set ADMIN_PASSWORD before exposing this service.")
+	}
 
 	ctx := context.Background()
 
@@ -61,7 +64,7 @@ func main() {
 		if _, err := userRepo.Create(ctx, "admin", string(hash)); err != nil {
 			log.Fatalf("create admin user: %v", err)
 		}
-		log.Println("Admin user created with password from ADMIN_PASSWORD")
+		log.Println("Admin user created")
 	}
 
 	// Repositories
@@ -76,7 +79,7 @@ func main() {
 	mcpServer := mcp.NewServer(toolSet, userRepo, cfg.PublicBaseURL)
 
 	// Handlers
-	authHandler := handler.NewAuthHandler(userRepo, sessionStore)
+	authHandler := handler.NewAuthHandler(userRepo, sessionStore, cfg.IsHTTPS())
 	adminHandler := handler.NewAdminHandler(userRepo, cfg.PublicBaseURL)
 	pagesHandler := handler.NewPagesHandler(projectRepo, fileRepo)
 	mcpHandler := handler.NewMCPHandler(mcpServer)
@@ -85,8 +88,16 @@ func main() {
 	router := handler.NewRouter(authHandler, adminHandler, pagesHandler, mcpHandler, sessionStore)
 
 	addr := fmt.Sprintf(":%s", cfg.Port)
-	log.Printf("Starting server on %s", addr)
-	if err := http.ListenAndServe(addr, router); err != nil {
+	log.Printf("Starting server on %s (public URL: %s)", addr, cfg.PublicBaseURL)
+
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           router,
+		ReadHeaderTimeout: 10 * time.Second,
+		WriteTimeout:      0, // SSE connections are long-lived; per-handler timeouts handle abuse
+		IdleTimeout:       120 * time.Second,
+	}
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatalf("server error: %v", err)
 	}
 }
