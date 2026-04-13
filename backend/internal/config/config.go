@@ -6,31 +6,38 @@ import (
 )
 
 type Config struct {
-	DBUrl                  string
-	PublicBaseURL          string
-	AdminPassword          string
-	AdminPasswordIsDefault bool
-	Port                   string
+	DBUrl         string
+	PublicBaseURL string
+	AdminEmail    string
+	ResendAPIKey  string
+	FromEmail     string
+	Port          string
 }
 
 func Load() *Config {
-	cfg := &Config{
+	fromEmail := os.Getenv("FROM_EMAIL")
+	if fromEmail == "" {
+		fromEmail = "noreply@vibify.app"
+	}
+
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
+	publicBaseURL := os.Getenv("PUBLIC_BASE_URL")
+	if publicBaseURL == "" {
+		publicBaseURL = "http://localhost:8080"
+	}
+
+	return &Config{
 		DBUrl:         os.Getenv("DB_URL"),
-		PublicBaseURL: os.Getenv("PUBLIC_BASE_URL"),
-		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
-		Port:          os.Getenv("PORT"),
+		PublicBaseURL: publicBaseURL,
+		AdminEmail:    os.Getenv("ADMIN_EMAIL"),
+		ResendAPIKey:  os.Getenv("RESEND_API_KEY"),
+		FromEmail:     fromEmail,
+		Port:          port,
 	}
-	if cfg.AdminPassword == "" {
-		cfg.AdminPassword = "admin"
-		cfg.AdminPasswordIsDefault = true
-	}
-	if cfg.Port == "" {
-		cfg.Port = "8080"
-	}
-	if cfg.PublicBaseURL == "" {
-		cfg.PublicBaseURL = "http://localhost:8080"
-	}
-	return cfg
 }
 
 // IsHTTPS reports whether the public base URL uses HTTPS.

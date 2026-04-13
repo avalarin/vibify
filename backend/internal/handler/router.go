@@ -18,6 +18,7 @@ var staticFiles embed.FS
 func NewRouter(
 	authHandler *AuthHandler,
 	adminHandler *AdminHandler,
+	inviteHandler *InviteHandler,
 	pagesHandler *PagesHandler,
 	mcpHandler *MCPHandler,
 	sessionStore *middleware.Store,
@@ -43,13 +44,20 @@ func NewRouter(
 	})
 
 	// Auth API
-	r.Post("/api/login", authHandler.Login)
+	r.Post("/api/auth/request-code", authHandler.RequestCode)
+	r.Post("/api/auth/verify-code", authHandler.VerifyCode)
 	r.Post("/api/logout", authHandler.Logout)
+
+	// Invite API (public)
+	r.Get("/api/invite/{token}", inviteHandler.ValidateInvite)
+	r.Post("/api/invite/{token}/code", inviteHandler.RequestInviteCode)
+	r.Post("/api/invite/{token}/verify", inviteHandler.VerifyInviteCode)
 
 	// Admin API (requires session auth)
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.RequireAuth(sessionStore))
 		r.Get("/api/admin/me", adminHandler.Me)
+		r.Post("/api/admin/invites", inviteHandler.CreateInvite)
 	})
 
 	// SPA fallback

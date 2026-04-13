@@ -18,14 +18,14 @@ func NewUserRepo(db *pgxpool.Pool) *UserRepo {
 	return &UserRepo{db: db}
 }
 
-func (r *UserRepo) FindByUsername(ctx context.Context, username string) (*model.User, error) {
+func (r *UserRepo) FindByEmail(ctx context.Context, email string) (*model.User, error) {
 	u := &model.User{}
 	err := r.db.QueryRow(ctx,
-		`SELECT id, username, password_hash, mcp_token, created_at FROM users WHERE username = $1`,
-		username,
-	).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.MCPToken, &u.CreatedAt)
+		`SELECT id, email, mcp_token, created_at FROM users WHERE email = $1`,
+		email,
+	).Scan(&u.ID, &u.Email, &u.MCPToken, &u.CreatedAt)
 	if err != nil {
-		return nil, fmt.Errorf("find user by username: %w", err)
+		return nil, fmt.Errorf("find user by email: %w", err)
 	}
 	return u, nil
 }
@@ -33,9 +33,9 @@ func (r *UserRepo) FindByUsername(ctx context.Context, username string) (*model.
 func (r *UserRepo) FindByID(ctx context.Context, id uuid.UUID) (*model.User, error) {
 	u := &model.User{}
 	err := r.db.QueryRow(ctx,
-		`SELECT id, username, password_hash, mcp_token, created_at FROM users WHERE id = $1`,
+		`SELECT id, email, mcp_token, created_at FROM users WHERE id = $1`,
 		id,
-	).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.MCPToken, &u.CreatedAt)
+	).Scan(&u.ID, &u.Email, &u.MCPToken, &u.CreatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("find user by id: %w", err)
 	}
@@ -45,21 +45,21 @@ func (r *UserRepo) FindByID(ctx context.Context, id uuid.UUID) (*model.User, err
 func (r *UserRepo) FindByMCPToken(ctx context.Context, token uuid.UUID) (*model.User, error) {
 	u := &model.User{}
 	err := r.db.QueryRow(ctx,
-		`SELECT id, username, password_hash, mcp_token, created_at FROM users WHERE mcp_token = $1`,
+		`SELECT id, email, mcp_token, created_at FROM users WHERE mcp_token = $1`,
 		token,
-	).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.MCPToken, &u.CreatedAt)
+	).Scan(&u.ID, &u.Email, &u.MCPToken, &u.CreatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("find user by mcp token: %w", err)
 	}
 	return u, nil
 }
 
-func (r *UserRepo) Create(ctx context.Context, username, passwordHash string) (*model.User, error) {
+func (r *UserRepo) Create(ctx context.Context, email string) (*model.User, error) {
 	u := &model.User{}
 	err := r.db.QueryRow(ctx,
-		`INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id, username, password_hash, mcp_token, created_at`,
-		username, passwordHash,
-	).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.MCPToken, &u.CreatedAt)
+		`INSERT INTO users (email) VALUES ($1) RETURNING id, email, mcp_token, created_at`,
+		email,
+	).Scan(&u.ID, &u.Email, &u.MCPToken, &u.CreatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("create user: %w", err)
 	}

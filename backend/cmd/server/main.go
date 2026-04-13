@@ -8,14 +8,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"golang.org/x/crypto/bcrypt"
 
 	"github.com/avalarin/vibify/internal/config"
 	"github.com/avalarin/vibify/internal/db"
+	"github.com/avalarin/vibify/internal/email"
 	"github.com/avalarin/vibify/internal/handler"
 	"github.com/avalarin/vibify/internal/mcp"
 	"github.com/avalarin/vibify/internal/middleware"
 	"github.com/avalarin/vibify/internal/repository"
+	"github.com/avalarin/vibify/internal/service"
 )
 
 func main() {
@@ -23,8 +24,11 @@ func main() {
 	if cfg.DBUrl == "" {
 		log.Fatal("DB_URL is required")
 	}
-	if cfg.AdminPasswordIsDefault {
-		log.Println("WARNING: ADMIN_PASSWORD env var is not set. Using default password 'admin'. Set ADMIN_PASSWORD before exposing this service.")
+	if cfg.AdminEmail == "" {
+		log.Fatal("ADMIN_EMAIL is required")
+	}
+	if cfg.ResendAPIKey == "" {
+		log.Fatal("RESEND_API_KEY is required")
 	}
 
 	ctx := context.Background()
@@ -50,26 +54,31 @@ func main() {
 		log.Fatalf("migrations failed: %v", err)
 	}
 
-	// Seed admin user if no users exist
+	// Repositories
 	userRepo := repository.NewUserRepo(pool)
+	authCodeRepo := repository.NewAuthCodeRepo(pool)
+	inviteRepo := repository.NewInviteRepo(pool)
+	projectRepo := repository.NewProjectRepo(pool)
+	fileRepo := repository.NewFileRepo(pool)
+
+	// Seed admin user on first boot
 	count, err := userRepo.CountUsers(ctx)
 	if err != nil {
 		log.Fatalf("count users: %v", err)
 	}
 	if count == 0 {
-		hash, err := bcrypt.GenerateFromPassword([]byte(cfg.AdminPassword), bcrypt.DefaultCost)
-		if err != nil {
-			log.Fatalf("hash password: %v", err)
-		}
-		if _, err := userRepo.Create(ctx, "admin", string(hash)); err != nil {
+		if _, err := userRepo.Create(ctx, cfg.AdminEmail); err != nil {
 			log.Fatalf("create admin user: %v", err)
 		}
-		log.Println("Admin user created")
+		log.Printf("Admin user created: %s", cfg.AdminEmail)
 	}
 
-	// Repositories
-	projectRepo := repository.NewProjectRepo(pool)
-	fileRepo := repository.NewFileRepo(pool)
+	// Email service
+	emailSvc := email.NewResendService(cfg.ResendAPIKey, cfg.FromEmail)
+
+	// Services
+	authSvc := service.NewAuthService(userRepo, authCodeRepo, emailSvc, cfg.AdminEmail)
+	inviteSvc := service.NewInviteService(inviteRepo, authCodeRepo, userRepo, emailSvc)
 
 	// Session store
 	sessionStore := middleware.NewStore()
@@ -79,13 +88,25 @@ func main() {
 	mcpServer := mcp.NewServer(toolSet, userRepo, cfg.PublicBaseURL)
 
 	// Handlers
-	authHandler := handler.NewAuthHandler(userRepo, sessionStore, cfg.IsHTTPS())
+	authHandler := handler.NewAuthHandler(authSvc, sessionStore, cfg.IsHTTPS())
 	adminHandler := handler.NewAdminHandler(userRepo, cfg.PublicBaseURL)
+	inviteHandler := handler.NewInviteHandler(inviteSvc, sessionStore, cfg.IsHTTPS(), cfg.PublicBaseURL)
 	pagesHandler := handler.NewPagesHandler(projectRepo, fileRepo)
 	mcpHandler := handler.NewMCPHandler(mcpServer)
 
+	// Background: delete expired auth codes every 10 minutes
+	go func() {
+		ticker := time.NewTicker(10 * time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			if err := authCodeRepo.DeleteExpired(context.Background()); err != nil {
+				log.Printf("delete expired auth codes: %v", err)
+			}
+		}
+	}()
+
 	// Router
-	router := handler.NewRouter(authHandler, adminHandler, pagesHandler, mcpHandler, sessionStore)
+	router := handler.NewRouter(authHandler, adminHandler, inviteHandler, pagesHandler, mcpHandler, sessionStore)
 
 	addr := fmt.Sprintf(":%s", cfg.Port)
 	log.Printf("Starting server on %s (public URL: %s)", addr, cfg.PublicBaseURL)

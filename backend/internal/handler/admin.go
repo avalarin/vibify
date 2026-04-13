@@ -34,7 +34,7 @@ func (h *AdminHandler) Me(w http.ResponseWriter, r *http.Request) {
 	mcpURL := fmt.Sprintf("%s/mcp/%s/sse", h.publicBaseURL, user.MCPToken.String())
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{
-		"username": user.Username,
-		"mcp_url":  mcpURL,
+		"email":   user.Email,
+		"mcp_url": mcpURL,
 	})
 }

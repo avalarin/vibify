@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, AdminMe } from '../api/client';
+import { api, AdminMe, InviteCreated } from '../api/client';
 
 export default function AdminPage() {
   const navigate = useNavigate();
   const [me, setMe] = useState<AdminMe | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [invite, setInvite] = useState<InviteCreated | null>(null);
+  const [inviteLoading, setInviteLoading] = useState(false);
 
   useEffect(() => {
     api.getMe().then(setMe).catch(() => navigate('/login'));
@@ -21,6 +23,16 @@ export default function AdminPage() {
       setCopied(key);
       setTimeout(() => setCopied(null), 2000);
     });
+  }
+
+  async function handleCreateInvite() {
+    setInviteLoading(true);
+    try {
+      const created = await api.createInvite();
+      setInvite(created);
+    } finally {
+      setInviteLoading(false);
+    }
   }
 
   if (!me) {
@@ -47,9 +59,12 @@ export default function AdminPage() {
     <div style={styles.root}>
       <header style={styles.header}>
         <h1 style={styles.logo}>Vibify</h1>
-        <button onClick={handleLogout} style={styles.logoutBtn}>
-          Logout
-        </button>
+        <div style={styles.headerRight}>
+          <span style={styles.headerEmail}>{me.email}</span>
+          <button onClick={handleLogout} style={styles.logoutBtn}>
+            Logout
+          </button>
+        </div>
       </header>
 
       <main style={styles.main}>
@@ -109,6 +124,39 @@ export default function AdminPage() {
             </li>
           </ul>
         </section>
+
+        <section style={styles.section}>
+          <h2 style={styles.sectionTitle}>Invites</h2>
+          <p style={styles.sectionDesc}>
+            Generate an invite link to let someone create a Vibify account.
+          </p>
+          <div>
+            <button
+              onClick={handleCreateInvite}
+              style={styles.copyBtn}
+              disabled={inviteLoading}
+            >
+              {inviteLoading ? 'Creating...' : 'Create invite link'}
+            </button>
+          </div>
+          {invite && (
+            <div style={styles.inputRow}>
+              <input
+                type="text"
+                readOnly
+                value={invite.url}
+                style={styles.readonlyInput}
+                onFocus={e => e.target.select()}
+              />
+              <button
+                onClick={() => copyToClipboard(invite.url, 'invite')}
+                style={styles.copyBtn}
+              >
+                {copied === 'invite' ? 'Copied!' : 'Copy'}
+              </button>
+            </div>
+          )}
+        </section>
       </main>
     </div>
   );
@@ -147,6 +195,15 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
     margin: 0,
     letterSpacing: '-0.5px',
+  },
+  headerRight: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '16px',
+  },
+  headerEmail: {
+    color: '#888888',
+    fontSize: '14px',
   },
   logoutBtn: {
     backgroundColor: 'transparent',

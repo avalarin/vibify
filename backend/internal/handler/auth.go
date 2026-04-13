@@ -4,33 +4,34 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"golang.org/x/crypto/bcrypt"
-
 	"github.com/avalarin/vibify/internal/middleware"
-	"github.com/avalarin/vibify/internal/repository"
+	"github.com/avalarin/vibify/internal/service"
 )
 
+// AuthHandler handles magic-code email authentication.
 type AuthHandler struct {
-	userRepo      *repository.UserRepo
+	authSvc       *service.AuthService
 	sessionStore  *middleware.Store
 	secureCookies bool
 }
 
-func NewAuthHandler(userRepo *repository.UserRepo, sessionStore *middleware.Store, secureCookies bool) *AuthHandler {
+// NewAuthHandler creates a new AuthHandler.
+func NewAuthHandler(authSvc *service.AuthService, sessionStore *middleware.Store, secureCookies bool) *AuthHandler {
 	return &AuthHandler{
-		userRepo:      userRepo,
+		authSvc:       authSvc,
 		sessionStore:  sessionStore,
 		secureCookies: secureCookies,
 	}
 }
 
-type loginRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+type requestCodeRequest struct {
+	Email string `json:"email"`
 }
 
-func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
-	var req loginRequest
+// RequestCode handles POST /api/auth/request-code.
+// Always returns 200 to prevent email enumeration.
+func (h *AuthHandler) RequestCode(w http.ResponseWriter, r *http.Request) {
+	var req requestCodeRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
@@ -38,18 +39,33 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.userRepo.FindByUsername(r.Context(), req.Username)
-	if err != nil {
+	// Ignore errors intentionally — no enumeration.
+	_ = h.authSvc.RequestCode(r.Context(), req.Email)
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+}
+
+type verifyCodeRequest struct {
+	Email string `json:"email"`
+	Code  string `json:"code"`
+}
+
+// VerifyCode handles POST /api/auth/verify-code.
+func (h *AuthHandler) VerifyCode(w http.ResponseWriter, r *http.Request) {
+	var req verifyCodeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusUnauthorized)
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid credentials"})
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid request"})
 		return
 	}
 
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
+	user, err := h.authSvc.VerifyCode(r.Context(), req.Email, req.Code)
+	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid credentials"})
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid or expired code"})
 		return
 	}
 
@@ -67,6 +83,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }
 
+// Logout handles POST /api/logout.
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie("session")
 	if err == nil {

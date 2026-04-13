@@ -7,9 +7,8 @@ import (
 )
 
 type User struct {
-	ID           uuid.UUID
-	Username     string
-	PasswordHash string
-	MCPToken     uuid.UUID
-	CreatedAt    time.Time
+	ID        uuid.UUID
+	Email     string
+	MCPToken  uuid.UUID
+	CreatedAt time.Time
 }
