@@ -36,6 +36,12 @@ func NewRouter(
 	r.Get("/mcp/{token}/sse", mcpHandler.SSE)
 	r.Post("/mcp/{token}/message", mcpHandler.Message)
 
+	// Health check (used by docker rollout script)
+	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+
 	// Auth API
 	r.Post("/api/login", authHandler.Login)
 	r.Post("/api/logout", authHandler.Logout)

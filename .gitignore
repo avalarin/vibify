@@ -6,9 +6,10 @@ frontend/dist/
 backend/static/
 backend/vibify
 
-# Environment
+# Environment / secrets
 .env
 *.env.local
+deploy/app.env
 
 # OS
 .DS_Store

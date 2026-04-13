@@ -14,11 +14,18 @@ RUN cd backend && go mod download
 COPY backend/ ./backend/
 # Copy compiled frontend into backend's static directory for embedding
 COPY --from=frontend-builder /app/frontend/dist ./backend/internal/handler/static/
-RUN cd backend && CGO_ENABLED=0 GOOS=linux go build -o /vibify ./cmd/server
+ARG APP_VERSION=dev
+ARG APP_COMMIT=unknown
+RUN cd backend && CGO_ENABLED=0 GOOS=linux \
+    go build \
+    -ldflags="-X main.Version=${APP_VERSION} -X main.Commit=${APP_COMMIT}" \
+    -o /vibify ./cmd/server
 
 # Stage 3: Minimal runtime
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y ca-certificates curl && rm -rf /var/lib/apt/lists/*
 COPY --from=backend-builder /vibify /usr/local/bin/vibify
 EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
+  CMD curl -sf http://localhost:${PORT:-8080}/health || exit 1
 CMD ["vibify"]

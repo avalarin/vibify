@@ -15,7 +15,8 @@
       "Bash(golangci-lint help:*)",
       "Bash(git rm:*)",
       "Bash(git add:*)",
-      "Bash(git commit:*)"
+      "Bash(git commit:*)",
+      "Bash(chmod +x:*)"
     ]
   }
 }
