@@ -228,14 +228,18 @@ func (ts *ToolSet) listAPIs(ctx context.Context, userID uuid.UUID) (any, error) 
 			// trim trailing comma+newline from last entry for cleanliness
 		}
 
-		exampleBody := fmt.Sprintf(`{
-  "projectId": "<project public UUID from publish_page URL>",
-  "apiId": %q,
-  "params": {
-%s  }
-}`, a.ID.String(), paramsJSON)
+		exampleCall := fmt.Sprintf(`fetch('/api/proxy/call', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    projectId: window.VIBIFY_PROJECT_ID,
+    apiId: %q,
+    params: {
+%s    }
+  })
+})`, a.ID.String(), paramsJSON)
 
-		fmt.Fprintf(&sb, "ExampleCall (fetch from published page):\n  POST /api/proxy/call\n  %s\n\n", strings.ReplaceAll(exampleBody, "\n", "\n  "))
+		fmt.Fprintf(&sb, "ExampleCall (JS fetch from published page):\n  %s\n\n", strings.ReplaceAll(exampleCall, "\n", "\n  "))
 	}
 	return textResult(sb.String()), nil
 }

@@ -120,22 +120,6 @@ func substituteTemplate(s string, params map[string]string, used map[string]bool
 	})
 }
 
-// extractProjectIDFromReferer tries to parse the project public UUID from a Referer
-// URL of the form https://host/p/{uuid}[/...]. Returns empty string if not found.
-func extractProjectIDFromReferer(referer string) string {
-	u, err := url.Parse(referer)
-	if err != nil {
-		return ""
-	}
-	parts := strings.SplitN(strings.TrimPrefix(u.Path, "/"), "/", 3)
-	if len(parts) >= 2 && parts[0] == "p" {
-		if _, err := uuid.Parse(parts[1]); err == nil {
-			return parts[1]
-		}
-	}
-	return ""
-}
-
 func (h *ProxyHandler) Call(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, proxyRequestMaxBytes)
 
@@ -146,18 +130,9 @@ func (h *ProxyHandler) Call(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Fallback: if projectId not in body, try to extract from Referer header.
-	// Pages generated before projectId was introduced won't include it in the body.
-	if req.ProjectID == "" {
-		req.ProjectID = extractProjectIDFromReferer(r.Header.Get("Referer"))
-		if req.ProjectID != "" {
-			log.Printf("[proxy] projectId extracted from Referer: %s", req.ProjectID)
-		}
-	}
-
 	projectPublicID, err := uuid.Parse(req.ProjectID)
 	if err != nil {
-		log.Printf("[proxy] bad request: invalid projectId=%q referer=%q", req.ProjectID, r.Header.Get("Referer"))
+		log.Printf("[proxy] bad request: invalid projectId=%q", req.ProjectID)
 		writeError(w, http.StatusBadRequest, "invalid projectId")
 		return
 	}

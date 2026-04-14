@@ -2,7 +2,9 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -60,11 +62,17 @@ func (h *PagesHandler) serveFile(w http.ResponseWriter, r *http.Request, publicI
 
 	// Sandbox the page: strips same-origin relationship so user-provided HTML
 	// cannot access session cookies or call the admin API.
-	// sandbox strips the same-origin relationship so user-controlled scripts
-	// cannot access admin session cookies or call the admin API.
 	// allow-scripts lets the page's JS run; allow-forms allows form submissions.
 	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups")
 	w.Header().Set("Content-Type", file.ContentType)
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(file.Content)
+
+	content := file.Content
+	if strings.Contains(file.ContentType, "text/html") {
+		// Inject the project public UUID so page JS can use it in proxy calls
+		// without the agent needing to know the UUID at HTML generation time.
+		script := []byte(fmt.Sprintf("<script>window.VIBIFY_PROJECT_ID=%q;</script>\n", publicIDStr))
+		content = append(script, content...)
+	}
+	_, _ = w.Write(content)
 }
