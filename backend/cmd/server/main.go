@@ -95,7 +95,7 @@ func main() {
 	pagesHandler := handler.NewPagesHandler(projectRepo, fileRepo)
 	mcpHandler := handler.NewMCPHandler(mcpServer)
 	apisHandler := handler.NewAPIsHandler(apiRepo)
-	proxyHandler := handler.NewProxyHandler(apiRepo)
+	proxyHandler := handler.NewProxyHandler(apiRepo, projectRepo)
 
 	// Background: delete expired auth codes every 10 minutes
 	go func() {

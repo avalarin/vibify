@@ -64,8 +64,10 @@ func NewRouter(
 		r.Post("/api/admin/apis", apisHandler.Create)
 		r.Put("/api/admin/apis/{id}", apisHandler.Update)
 		r.Delete("/api/admin/apis/{id}", apisHandler.Delete)
-		r.Post("/api/proxy/call", proxyHandler.Call)
 	})
+
+	// Proxy: auth via projectId (public UUID) — no session cookie needed from sandboxed pages
+	r.Post("/api/proxy/call", proxyHandler.Call)
 
 	// SPA fallback
 	r.Get("/*", spaHandler())

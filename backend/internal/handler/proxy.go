@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -16,7 +17,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/avalarin/vibify/internal/middleware"
 	"github.com/avalarin/vibify/internal/repository"
 )
 
@@ -84,20 +84,25 @@ const (
 )
 
 type ProxyHandler struct {
-	apiRepo    *repository.APIRepo
-	httpClient *http.Client
+	apiRepo     *repository.APIRepo
+	projectRepo *repository.ProjectRepo
+	httpClient  *http.Client
 }
 
-func NewProxyHandler(apiRepo *repository.APIRepo) *ProxyHandler {
+func NewProxyHandler(apiRepo *repository.APIRepo, projectRepo *repository.ProjectRepo) *ProxyHandler {
 	return &ProxyHandler{
-		apiRepo:    apiRepo,
-		httpClient: &http.Client{Timeout: 30 * time.Second},
+		apiRepo:     apiRepo,
+		projectRepo: projectRepo,
+		httpClient:  &http.Client{Timeout: 30 * time.Second},
 	}
 }
 
+// proxyRequest is posted by a published page. Auth is via projectId (the project's public UUID),
+// which is baked into the page by the MCP agent at publish time.
 type proxyRequest struct {
-	APIID  string            `json:"apiId"`
-	Params map[string]string `json:"params"`
+	ProjectID string            `json:"projectId"`
+	APIID     string            `json:"apiId"`
+	Params    map[string]string `json:"params"`
 }
 
 func substituteTemplate(s string, params map[string]string, used map[string]bool) string {
@@ -116,34 +121,62 @@ func substituteTemplate(s string, params map[string]string, used map[string]bool
 }
 
 func (h *ProxyHandler) Call(w http.ResponseWriter, r *http.Request) {
-	userID := middleware.UserIDFromContext(r.Context())
-
 	r.Body = http.MaxBytesReader(w, r.Body, proxyRequestMaxBytes)
 
 	var req proxyRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		log.Printf("[proxy] bad request: decode error: %v", err)
 		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	projectPublicID, err := uuid.Parse(req.ProjectID)
+	if err != nil {
+		log.Printf("[proxy] bad request: invalid projectId=%q", req.ProjectID)
+		writeError(w, http.StatusBadRequest, "invalid projectId")
 		return
 	}
 
 	apiID, err := uuid.Parse(req.APIID)
 	if err != nil {
+		log.Printf("[proxy] bad request: invalid apiId=%q", req.APIID)
 		writeError(w, http.StatusBadRequest, "invalid apiId")
 		return
 	}
 
-	userAPI, err := h.apiRepo.FindByID(r.Context(), apiID)
+	log.Printf("[proxy] call projectId=%s apiId=%s", projectPublicID, apiID)
+
+	// Resolve project → owner
+	project, err := h.projectRepo.FindByPublicID(r.Context(), projectPublicID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "api not found")
+			log.Printf("[proxy] project not found projectId=%s", projectPublicID)
+			writeError(w, http.StatusNotFound, "project not found")
 			return
 		}
+		log.Printf("[proxy] error looking up project projectId=%s: %v", projectPublicID, err)
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 
-	if userAPI.UserID != userID {
-		writeError(w, http.StatusForbidden, "forbidden")
+	// Resolve API
+	userAPI, err := h.apiRepo.FindByID(r.Context(), apiID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			log.Printf("[proxy] api not found apiId=%s", apiID)
+			writeError(w, http.StatusNotFound, "api not found")
+			return
+		}
+		log.Printf("[proxy] error looking up api apiId=%s: %v", apiID, err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+
+	// Auth: project owner must own the API
+	if project.UserID != userAPI.UserID {
+		log.Printf("[proxy] forbidden: projectUserID=%s apiUserID=%s projectId=%s apiId=%s",
+			project.UserID, userAPI.UserID, projectPublicID, apiID)
+		writeError(w, http.StatusForbidden, "api not accessible from this project")
 		return
 	}
 
@@ -172,6 +205,8 @@ func (h *ProxyHandler) Call(w http.ResponseWriter, r *http.Request) {
 
 	// SSRF: validate the final URL before dialling
 	if err := validateProxyURL(finalURL); err != nil {
+		log.Printf("[proxy] ssrf block projectId=%s apiId=%s url=%q reason=%v",
+			projectPublicID, apiID, finalURL, err)
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -187,6 +222,7 @@ func (h *ProxyHandler) Call(w http.ResponseWriter, r *http.Request) {
 		if len(remaining) > 0 {
 			parsed, parseErr := url.Parse(finalURL)
 			if parseErr != nil {
+				log.Printf("[proxy] bad url after substitution apiId=%s url=%q: %v", apiID, finalURL, parseErr)
 				writeError(w, http.StatusBadRequest, "invalid url after parameter substitution")
 				return
 			}
@@ -213,6 +249,7 @@ func (h *ProxyHandler) Call(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err != nil {
+		log.Printf("[proxy] failed to build request apiId=%s method=%s url=%q: %v", apiID, method, finalURL, err)
 		writeError(w, http.StatusBadRequest, "failed to build request")
 		return
 	}
@@ -222,12 +259,17 @@ func (h *ProxyHandler) Call(w http.ResponseWriter, r *http.Request) {
 		outReq.Header.Set(k, v)
 	}
 
+	log.Printf("[proxy] upstream %s %s apiId=%s projectId=%s", method, finalURL, apiID, projectPublicID)
+
 	resp, err := h.httpClient.Do(outReq)
 	if err != nil {
+		log.Printf("[proxy] upstream error apiId=%s url=%q: %v", apiID, finalURL, err)
 		writeError(w, http.StatusBadGateway, "upstream request failed")
 		return
 	}
 	defer resp.Body.Close()
+
+	log.Printf("[proxy] upstream response status=%d apiId=%s projectId=%s", resp.StatusCode, apiID, projectPublicID)
 
 	// Forward content-type and status code; stream body with size cap
 	if ct := resp.Header.Get("Content-Type"); ct != "" {

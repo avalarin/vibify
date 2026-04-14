@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 
@@ -67,9 +68,12 @@ func (h *APIsHandler) List(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.UserIDFromContext(r.Context())
 	apis, err := h.apiRepo.ListByUser(r.Context(), userID)
 	if err != nil {
+		log.Printf("[api] list error userID=%s: %v", userID, err)
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+
+	log.Printf("[api] list userID=%s count=%d", userID, len(apis))
 
 	resp := make([]apiResponse, 0, len(apis))
 	for _, a := range apis {
@@ -122,9 +126,12 @@ func (h *APIsHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	a, err := h.apiRepo.Create(r.Context(), userID, body.Name, body.Description, body.Method, body.URL, body.Headers)
 	if err != nil {
+		log.Printf("[api] create error userID=%s name=%q: %v", userID, body.Name, err)
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+
+	log.Printf("[api] created id=%s name=%q method=%s userID=%s", a.ID, a.Name, a.Method, userID)
 	writeJSON(w, http.StatusCreated, toAPIResponse(a))
 }
 
@@ -150,12 +157,16 @@ func (h *APIsHandler) Update(w http.ResponseWriter, r *http.Request) {
 	a, err := h.apiRepo.Update(r.Context(), id, userID, body.Name, body.Description, body.Method, body.URL, body.Headers)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
+			log.Printf("[api] update not found id=%s userID=%s", id, userID)
 			writeError(w, http.StatusNotFound, "api not found")
 			return
 		}
+		log.Printf("[api] update error id=%s userID=%s: %v", id, userID, err)
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+
+	log.Printf("[api] updated id=%s name=%q method=%s userID=%s", a.ID, a.Name, a.Method, userID)
 	writeJSON(w, http.StatusOK, toAPIResponse(a))
 }
 
@@ -170,11 +181,15 @@ func (h *APIsHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.apiRepo.Delete(r.Context(), id, userID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
+			log.Printf("[api] delete not found id=%s userID=%s", id, userID)
 			writeError(w, http.StatusNotFound, "api not found")
 			return
 		}
+		log.Printf("[api] delete error id=%s userID=%s: %v", id, userID, err)
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+
+	log.Printf("[api] deleted id=%s userID=%s", id, userID)
 	w.WriteHeader(http.StatusNoContent)
 }

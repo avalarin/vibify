@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"regexp"
 	"strings"
 
@@ -195,6 +196,8 @@ func (ts *ToolSet) listAPIs(ctx context.Context, userID uuid.UUID) (any, error) 
 		return nil, fmt.Errorf("list apis: %w", err)
 	}
 
+	log.Printf("[mcp] list_apis userID=%s count=%d", userID, len(apis))
+
 	if len(apis) == 0 {
 		return textResult("No APIs defined yet."), nil
 	}
@@ -226,12 +229,13 @@ func (ts *ToolSet) listAPIs(ctx context.Context, userID uuid.UUID) (any, error) 
 		}
 
 		exampleBody := fmt.Sprintf(`{
+  "projectId": "<project public UUID from publish_page URL>",
   "apiId": %q,
   "params": {
 %s  }
 }`, a.ID.String(), paramsJSON)
 
-		fmt.Fprintf(&sb, "ExampleCall:\n  POST /api/proxy/call\n  %s\n\n", strings.ReplaceAll(exampleBody, "\n", "\n  "))
+		fmt.Fprintf(&sb, "ExampleCall (fetch from published page):\n  POST /api/proxy/call\n  %s\n\n", strings.ReplaceAll(exampleBody, "\n", "\n  "))
 	}
 	return textResult(sb.String()), nil
 }
@@ -275,6 +279,7 @@ func (ts *ToolSet) updateAPI(ctx context.Context, userID uuid.UUID, args json.Ra
 		return nil, fmt.Errorf("update api: %w", err)
 	}
 
+	log.Printf("[mcp] update_api id=%s name=%q userID=%s", a.ID, a.Name, userID)
 	return textResult(fmt.Sprintf("API updated successfully.\nID: %s\nName: %s", a.ID.String(), a.Name)), nil
 }
 
@@ -307,6 +312,7 @@ func (ts *ToolSet) deleteAPI(ctx context.Context, userID uuid.UUID, args json.Ra
 		return nil, fmt.Errorf("delete api: %w", err)
 	}
 
+	log.Printf("[mcp] delete_api id=%s name=%q userID=%s", existing.ID, existing.Name, userID)
 	return textResult(fmt.Sprintf("API deleted successfully.\nID: %s\nName: %s", existing.ID.String(), existing.Name)), nil
 }
 
