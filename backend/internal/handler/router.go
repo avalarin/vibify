@@ -27,7 +27,7 @@ func NewRouter(
 ) http.Handler {
 	r := chi.NewRouter()
 
-	r.Use(chimiddleware.Logger)
+	r.Use(skipHealthLogger)
 	r.Use(chimiddleware.Recoverer)
 	r.Use(corsMiddleware)
 
@@ -36,7 +36,10 @@ func NewRouter(
 	r.Get("/p/{publicID}/{filename}", pagesHandler.ServeFile)
 
 	// MCP endpoints (auth via token in URL)
+	// GET: old SSE transport (2024-11-05) — kept for backward compat
+	// POST: new Streamable HTTP transport (2025-03-26) used by current Claude Desktop
 	r.Get("/mcp/{token}/sse", mcpHandler.SSE)
+	r.Post("/mcp/{token}/sse", mcpHandler.StreamableHTTP)
 	r.Post("/mcp/{token}/message", mcpHandler.Message)
 
 	// Health check (used by docker rollout script)
@@ -114,6 +117,19 @@ func spaHandler() http.HandlerFunc {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(indexFile)
 	}
+}
+
+// skipHealthLogger wraps chi's Logger middleware but skips logging for /health
+// to avoid polluting logs with frequent health-check noise.
+func skipHealthLogger(next http.Handler) http.Handler {
+	withLog := chimiddleware.Logger(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		withLog.ServeHTTP(w, r)
+	})
 }
 
 func hasFileExtension(path string) bool {

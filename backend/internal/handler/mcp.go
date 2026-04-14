@@ -21,3 +21,7 @@ func (h *MCPHandler) SSE(w http.ResponseWriter, r *http.Request) {
 func (h *MCPHandler) Message(w http.ResponseWriter, r *http.Request) {
 	h.server.HandleMessage(w, r)
 }
+
+func (h *MCPHandler) StreamableHTTP(w http.ResponseWriter, r *http.Request) {
+	h.server.HandleStreamableHTTP(w, r)
+}

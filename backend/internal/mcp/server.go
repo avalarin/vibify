@@ -116,6 +116,46 @@ func (s *Server) HandleSSE(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// HandleStreamableHTTP implements the MCP Streamable HTTP transport (2025-03-26).
+// Claude Desktop sends a POST to the SSE endpoint with a JSON-RPC body and
+// expects a JSON response. All our tools are synchronous so we respond inline.
+func (s *Server) HandleStreamableHTTP(w http.ResponseWriter, r *http.Request) {
+	tokenStr := chi.URLParam(r, "token")
+	token, err := uuid.Parse(tokenStr)
+	if err != nil {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	user, err := s.userRepo.FindByMCPToken(r.Context(), token)
+	if err != nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodySize)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "read error", http.StatusBadRequest)
+		return
+	}
+
+	var req Request
+	if err := json.Unmarshal(body, &req); err != nil {
+		http.Error(w, "invalid json", http.StatusBadRequest)
+		return
+	}
+
+	resp := s.dispatch(r.Context(), user.ID, &req)
+	if resp == nil {
+		// Notification — no response body needed.
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
 func (s *Server) HandleMessage(w http.ResponseWriter, r *http.Request) {
 	tokenStr := chi.URLParam(r, "token")
 	token, err := uuid.Parse(tokenStr)
