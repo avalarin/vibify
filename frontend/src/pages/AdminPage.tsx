@@ -322,23 +322,26 @@ export default function AdminPage() {
 
       {/* Body: two-column layout */}
       <div style={styles.body}>
-        {/* Left panel: API list */}
+        {/* Left panel: unified resource list */}
         <div style={styles.leftPanel}>
           <div style={styles.panelHeader}>
-            <span style={styles.panelTitle}>YOUR APIS</span>
+            <span style={styles.panelTitle}>RESOURCES</span>
           </div>
 
-          {apisLoading ? (
+          {(apisLoading || tablesLoading) ? (
             <p style={styles.mutedText}>Loading...</p>
-          ) : apis.length === 0 ? (
-            <p style={styles.mutedText}>No APIs yet</p>
+          ) : apis.length === 0 && tables.length === 0 ? (
+            <p style={styles.mutedText}>No resources yet</p>
           ) : (
             <div style={styles.apiList}>
               {apis.map(a => (
                 <div key={a.id} style={styles.apiCard}>
                   <div style={styles.apiCardTop}>
                     <span style={styles.apiName}>{a.name}</span>
-                    <span style={styles.methodBadge}>{a.method}</span>
+                    <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
+                      <span style={styles.typeBadgeApi}>api</span>
+                      <span style={styles.methodBadge}>{a.method}</span>
+                    </div>
                   </div>
                   {a.description && (
                     <p style={styles.apiDesc}>{a.description}</p>
@@ -353,34 +356,14 @@ export default function AdminPage() {
                   </div>
                 </div>
               ))}
-            </div>
-          )}
-
-          <button onClick={openAddApi} style={styles.addApiBtn}>
-            + Add API
-          </button>
-
-          {/* Tables section */}
-          <div style={styles.sectionDivider} />
-
-          <div style={styles.panelSectionHeader}>
-            <span style={styles.panelTitle}>TABLES</span>
-            <button onClick={openAddTable} style={styles.addSectionBtn}>
-              + Add Table
-            </button>
-          </div>
-
-          {tablesLoading ? (
-            <p style={styles.mutedText}>Loading...</p>
-          ) : tables.length === 0 ? (
-            <p style={styles.mutedText}>No tables yet</p>
-          ) : (
-            <div style={styles.apiList}>
               {tables.map(t => (
                 <div key={t.id} style={styles.apiCard}>
                   <div style={styles.apiCardTop}>
                     <span style={styles.apiName}>{t.name}</span>
-                    <span style={styles.methodBadge}>{t.columns.length} col{t.columns.length !== 1 ? 's' : ''}</span>
+                    <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
+                      <span style={styles.typeBadgeTable}>table</span>
+                      <span style={styles.methodBadge}>{t.columns.length} col{t.columns.length !== 1 ? 's' : ''}</span>
+                    </div>
                   </div>
                   {t.description && (
                     <p style={styles.apiDesc}>{t.description}</p>
@@ -397,6 +380,13 @@ export default function AdminPage() {
               ))}
             </div>
           )}
+
+          <button onClick={openAddApi} style={styles.addBtn}>
+            + Add API
+          </button>
+          <button onClick={openAddTable} style={styles.addBtn}>
+            + Add Table
+          </button>
         </div>
 
         {/* Right panel: placeholder */}
@@ -915,7 +905,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: '12px',
     padding: '4px 10px',
   },
-  addApiBtn: {
+  addBtn: {
     backgroundColor: 'transparent',
     border: '1px dashed #333333',
     borderRadius: '8px',
@@ -923,7 +913,26 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
     fontSize: '13px',
     padding: '10px',
-    marginTop: '4px',
+  },
+  typeBadgeApi: {
+    backgroundColor: '#1a2a1a',
+    borderRadius: '4px',
+    color: '#4ade80',
+    fontFamily: 'monospace',
+    fontSize: '10px',
+    fontWeight: 600,
+    padding: '2px 6px',
+    letterSpacing: '0.04em',
+  },
+  typeBadgeTable: {
+    backgroundColor: '#1a1f2a',
+    borderRadius: '4px',
+    color: '#60a5fa',
+    fontFamily: 'monospace',
+    fontSize: '10px',
+    fontWeight: 600,
+    padding: '2px 6px',
+    letterSpacing: '0.04em',
   },
   mutedText: {
     color: '#666666',
@@ -1191,25 +1200,6 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: '14px',
     fontWeight: 500,
     padding: '10px 24px',
-  },
-  sectionDivider: {
-    borderTop: '1px solid #2a2a2a',
-    margin: '8px 0',
-  },
-  panelSectionHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: '4px',
-  },
-  addSectionBtn: {
-    backgroundColor: 'transparent',
-    border: '1px solid #333333',
-    borderRadius: '6px',
-    color: '#888888',
-    cursor: 'pointer',
-    fontSize: '11px',
-    padding: '4px 8px',
   },
 };
 
