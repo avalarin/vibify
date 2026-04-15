@@ -26,6 +26,38 @@ export interface CreateApiRequest {
   headers: Record<string, string>;
 }
 
+export interface DataTableColumn {
+  name: string;
+  type: string;  // "text" | "number" | "decimal" | "date"
+  nullable: boolean;
+}
+
+export interface DataTable {
+  id: string;
+  name: string;
+  description: string;
+  table_name: string;
+  row_limit: number;
+  created_at: string;
+  columns: DataTableColumn[];
+}
+
+export interface CreateDataTableRequest {
+  name: string;
+  description: string;
+  columns: Array<{ name: string; type: string }>;
+}
+
+export interface UpdateDataTableRequest {
+  name: string;
+  description: string;
+}
+
+export interface AddColumnRequest {
+  name: string;
+  type: string;
+}
+
 export const api = {
   async requestCode(email: string): Promise<void> {
     const res = await fetch('/api/auth/request-code', {
@@ -125,5 +157,59 @@ export const api = {
   async deleteApi(id: string): Promise<void> {
     const res = await fetch(`/api/admin/apis/${id}`, { method: 'DELETE' });
     if (!res.ok) throw new Error('Failed to delete API');
+  },
+
+  async listTables(): Promise<DataTable[]> {
+    const res = await fetch('/api/admin/tables');
+    if (!res.ok) throw new Error('Failed to list tables');
+    return res.json();
+  },
+
+  async createTable(data: CreateDataTableRequest): Promise<DataTable> {
+    const res = await fetch('/api/admin/tables', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error((body as { error?: string }).error ?? 'Failed to create table');
+    }
+    return res.json();
+  },
+
+  async updateTable(id: string, data: UpdateDataTableRequest): Promise<DataTable> {
+    const res = await fetch(`/api/admin/tables/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error((body as { error?: string }).error ?? 'Failed to update table');
+    }
+    return res.json();
+  },
+
+  async deleteTable(id: string): Promise<void> {
+    const res = await fetch(`/api/admin/tables/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete table');
+  },
+
+  async addColumn(tableId: string, data: AddColumnRequest): Promise<void> {
+    const res = await fetch(`/api/admin/tables/${tableId}/columns`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error((body as { error?: string }).error ?? 'Failed to add column');
+    }
+  },
+
+  async dropColumn(tableId: string, colName: string): Promise<void> {
+    const res = await fetch(`/api/admin/tables/${tableId}/columns/${colName}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete column');
   },
 };

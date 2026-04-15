@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, AdminMe, InviteCreated, UserApi, CreateApiRequest } from '../api/client';
+import { api, AdminMe, InviteCreated, UserApi, CreateApiRequest, DataTable } from '../api/client';
 
 type ApiFormState = {
   name: string;
@@ -58,6 +58,22 @@ export default function AdminPage() {
   const [invite, setInvite] = useState<InviteCreated | null>(null);
   const [inviteLoading, setInviteLoading] = useState(false);
 
+  // Tables state
+  const [tables, setTables] = useState<DataTable[]>([]);
+  const [tablesLoading, setTablesLoading] = useState(false);
+
+  // Table form modal
+  const [showTableModal, setShowTableModal] = useState(false);
+  const [editingTable, setEditingTable] = useState<DataTable | null>(null);
+  const [tableForm, setTableForm] = useState({ name: '', description: '' });
+  const [tableFormLoading, setTableFormLoading] = useState(false);
+  const [tableFormError, setTableFormError] = useState<string | null>(null);
+
+  // Column form (inside table modal)
+  const [columnForm, setColumnForm] = useState({ name: '', type: 'text' as string });
+  const [columnFormLoading, setColumnFormLoading] = useState(false);
+  const [columnFormError, setColumnFormError] = useState<string | null>(null);
+
   useEffect(() => {
     api.getMe().then(setMe).catch(() => navigate('/login'));
   }, [navigate]);
@@ -69,6 +85,11 @@ export default function AdminPage() {
       .then(setApis)
       .catch(() => setApis([]))
       .finally(() => setApisLoading(false));
+    setTablesLoading(true);
+    api.listTables()
+      .then(setTables)
+      .catch(() => setTables([]))
+      .finally(() => setTablesLoading(false));
   }, [me]);
 
   async function handleLogout() {
@@ -158,6 +179,108 @@ export default function AdminPage() {
     setApiForm(prev => ({ ...prev, headers: prev.headers.filter((_, i) => i !== idx) }));
   }
 
+  const typeLabels: Record<string, string> = {
+    text: 'Text',
+    number: 'Number',
+    decimal: 'Decimal',
+    date: 'Date',
+  };
+
+  function openAddTable() {
+    setEditingTable(null);
+    setTableForm({ name: '', description: '' });
+    setTableFormError(null);
+    setColumnForm({ name: '', type: 'text' });
+    setColumnFormError(null);
+    setShowTableModal(true);
+  }
+
+  function openEditTable(t: DataTable) {
+    setEditingTable(t);
+    setTableForm({ name: t.name, description: t.description });
+    setTableFormError(null);
+    setColumnForm({ name: '', type: 'text' });
+    setColumnFormError(null);
+    setShowTableModal(true);
+  }
+
+  function closeTableModal() {
+    setShowTableModal(false);
+    setEditingTable(null);
+    setTableFormError(null);
+    setColumnFormError(null);
+  }
+
+  async function handleSaveTable() {
+    setTableFormLoading(true);
+    setTableFormError(null);
+    try {
+      if (editingTable) {
+        const updated = await api.updateTable(editingTable.id, {
+          name: tableForm.name,
+          description: tableForm.description,
+        });
+        setTables(prev => prev.map(t => t.id === updated.id ? updated : t));
+      } else {
+        const created = await api.createTable({
+          name: tableForm.name,
+          description: tableForm.description,
+          columns: [],
+        });
+        setTables(prev => [...prev, created]);
+      }
+      closeTableModal();
+    } catch (err) {
+      setTableFormError(err instanceof Error ? err.message : 'Failed to save table');
+    } finally {
+      setTableFormLoading(false);
+    }
+  }
+
+  async function handleDeleteTable(id: string) {
+    if (!window.confirm('Delete this table? This cannot be undone.')) return;
+    try {
+      await api.deleteTable(id);
+      setTables(prev => prev.filter(t => t.id !== id));
+      closeTableModal();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to delete table');
+    }
+  }
+
+  async function refreshEditingTable(tableId: string) {
+    const fresh = await api.listTables();
+    setTables(fresh);
+    const found = fresh.find(t => t.id === tableId);
+    if (found) setEditingTable(found);
+  }
+
+  async function handleAddColumn() {
+    if (!editingTable) return;
+    setColumnFormLoading(true);
+    setColumnFormError(null);
+    try {
+      await api.addColumn(editingTable.id, { name: columnForm.name, type: columnForm.type });
+      setColumnForm({ name: '', type: 'text' });
+      await refreshEditingTable(editingTable.id);
+    } catch (err) {
+      setColumnFormError(err instanceof Error ? err.message : 'Failed to add column');
+    } finally {
+      setColumnFormLoading(false);
+    }
+  }
+
+  async function handleDropColumn(colName: string) {
+    if (!editingTable) return;
+    if (!window.confirm(`Delete column "${colName}"? This cannot be undone.`)) return;
+    try {
+      await api.dropColumn(editingTable.id, colName);
+      await refreshEditingTable(editingTable.id);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to delete column');
+    }
+  }
+
   if (!me) {
     return (
       <div style={styles.loading}>
@@ -236,6 +359,41 @@ export default function AdminPage() {
           <button onClick={openAddApi} style={styles.addApiBtn}>
             + Add API
           </button>
+
+          {/* Tables section */}
+          <div style={styles.sectionDivider} />
+
+          <div style={styles.panelSectionHeader}>
+            <span style={styles.panelTitle}>TABLES</span>
+            <button onClick={openAddTable} style={styles.addSectionBtn}>
+              + Add Table
+            </button>
+          </div>
+
+          {tablesLoading ? (
+            <p style={styles.mutedText}>Loading...</p>
+          ) : tables.length === 0 ? (
+            <p style={styles.mutedText}>No tables yet</p>
+          ) : (
+            <div style={styles.apiList}>
+              {tables.map(t => (
+                <div key={t.id} style={styles.apiCard}>
+                  <div style={styles.apiCardTop}>
+                    <span style={styles.apiName}>{t.name}</span>
+                    <span style={styles.methodBadge}>{t.columns.length} col{t.columns.length !== 1 ? 's' : ''}</span>
+                  </div>
+                  {t.description && (
+                    <p style={styles.apiDesc}>{t.description}</p>
+                  )}
+                  <div style={styles.apiCardActions}>
+                    <button onClick={() => openEditTable(t)} style={styles.smallBtn}>
+                      Edit
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Right panel: placeholder */}
@@ -476,6 +634,121 @@ export default function AdminPage() {
                 {apiFormLoading ? 'Saving...' : 'Save'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add/Edit Table modal */}
+      {showTableModal && (
+        <div style={styles.backdrop} onClick={closeTableModal}>
+          <div style={styles.modal} onClick={e => e.stopPropagation()}>
+            <button onClick={closeTableModal} style={styles.modalClose}>
+              ×
+            </button>
+            <h2 style={styles.modalTitle}>{editingTable ? 'Edit Table' : 'Add Table'}</h2>
+
+            <div style={styles.formGroup}>
+              <label style={styles.label}>Name</label>
+              <input
+                type="text"
+                value={tableForm.name}
+                onChange={e => setTableForm(prev => ({ ...prev, name: e.target.value }))}
+                style={styles.input}
+                placeholder="My Data Table"
+              />
+            </div>
+
+            <div style={styles.formGroup}>
+              <label style={styles.label}>Description</label>
+              <textarea
+                value={tableForm.description}
+                onChange={e => setTableForm(prev => ({ ...prev, description: e.target.value }))}
+                style={styles.textarea}
+                rows={3}
+                placeholder="Short description of what this table stores"
+              />
+            </div>
+
+            {tableFormError && (
+              <p style={styles.formError}>{tableFormError}</p>
+            )}
+
+            <div style={styles.modalActions}>
+              {editingTable && (
+                <button
+                  onClick={() => handleDeleteTable(editingTable.id)}
+                  style={styles.smallBtnDanger}
+                >
+                  Delete Table
+                </button>
+              )}
+              <button onClick={closeTableModal} style={styles.cancelBtn}>
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveTable}
+                style={styles.saveBtn}
+                disabled={tableFormLoading}
+              >
+                {tableFormLoading ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+
+            {editingTable && (
+              <div style={styles.modalSection}>
+                <h3 style={styles.modalSectionTitle}>Columns</h3>
+
+                {editingTable.columns.length === 0 ? (
+                  <p style={styles.mutedText}>No columns yet</p>
+                ) : (
+                  <div style={{ display: 'flex', flexWrap: 'wrap' as const, gap: '0' }}>
+                    {editingTable.columns.map(col => (
+                      <span key={col.name} style={columnChipStyle}>
+                        <span>{col.name}</span>
+                        <span style={{ color: '#888888' }}>{typeLabels[col.type] ?? col.type}</span>
+                        <button
+                          onClick={() => handleDropColumn(col.name)}
+                          style={styles.removeHeaderBtn}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div style={styles.headerRow}>
+                  <input
+                    type="text"
+                    value={columnForm.name}
+                    onChange={e => setColumnForm(prev => ({ ...prev, name: e.target.value }))}
+                    style={styles.headerKeyInput}
+                    placeholder="Column name"
+                  />
+                  <select
+                    value={columnForm.type}
+                    onChange={e => setColumnForm(prev => ({ ...prev, type: e.target.value }))}
+                    style={{ ...styles.select, flex: '0 0 auto', padding: '8px 10px', fontSize: '13px' }}
+                  >
+                    <option value="text">Text</option>
+                    <option value="number">Number</option>
+                    <option value="decimal">Decimal</option>
+                    <option value="date">Date</option>
+                  </select>
+                  <button
+                    onClick={handleAddColumn}
+                    style={styles.copyBtn}
+                    disabled={columnFormLoading || !columnForm.name.trim()}
+                  >
+                    {columnFormLoading ? '...' : 'Add'}
+                  </button>
+                </div>
+
+                {columnFormError && (
+                  <p style={styles.formError}>{columnFormError}</p>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -916,4 +1189,36 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 500,
     padding: '10px 24px',
   },
+  sectionDivider: {
+    borderTop: '1px solid #2a2a2a',
+    margin: '8px 0',
+  },
+  panelSectionHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: '4px',
+  },
+  addSectionBtn: {
+    backgroundColor: 'transparent',
+    border: '1px solid #333333',
+    borderRadius: '6px',
+    color: '#888888',
+    cursor: 'pointer',
+    fontSize: '11px',
+    padding: '4px 8px',
+  },
+};
+
+const columnChipStyle: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '6px',
+  background: '#262626',
+  border: '1px solid #2a2a2a',
+  borderRadius: '4px',
+  padding: '2px 8px',
+  fontSize: '12px',
+  marginRight: '6px',
+  marginBottom: '6px',
 };

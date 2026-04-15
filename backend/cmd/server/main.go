@@ -61,6 +61,8 @@ func main() {
 	projectRepo := repository.NewProjectRepo(pool)
 	fileRepo := repository.NewFileRepo(pool)
 	apiRepo := repository.NewAPIRepo(pool)
+	dataTablesRepo := repository.NewDataTablesRepo(pool)
+	dataRecordsRepo := repository.NewDataRecordsRepo(pool)
 
 	// Seed admin user on first boot
 	count, err := userRepo.CountUsers(ctx)
@@ -85,7 +87,7 @@ func main() {
 	sessionStore := middleware.NewStore()
 
 	// MCP
-	toolSet := mcp.NewToolSet(projectRepo, fileRepo, apiRepo, cfg.PublicBaseURL)
+	toolSet := mcp.NewToolSet(projectRepo, fileRepo, apiRepo, dataTablesRepo, dataRecordsRepo, cfg.PublicBaseURL)
 	mcpServer := mcp.NewServer(toolSet, userRepo, cfg.PublicBaseURL)
 
 	// Handlers
@@ -96,6 +98,8 @@ func main() {
 	mcpHandler := handler.NewMCPHandler(mcpServer)
 	apisHandler := handler.NewAPIsHandler(apiRepo)
 	proxyHandler := handler.NewProxyHandler(apiRepo, projectRepo)
+	dataTablesHandler := handler.NewDataTablesHandler(dataTablesRepo)
+	dataRecordsPublicHandler := handler.NewDataRecordsPublicHandler(dataTablesRepo, dataRecordsRepo, projectRepo)
 
 	// Background: delete expired auth codes every 10 minutes
 	go func() {
@@ -109,7 +113,7 @@ func main() {
 	}()
 
 	// Router
-	router := handler.NewRouter(authHandler, adminHandler, inviteHandler, pagesHandler, mcpHandler, apisHandler, proxyHandler, sessionStore)
+	router := handler.NewRouter(authHandler, adminHandler, inviteHandler, pagesHandler, mcpHandler, apisHandler, proxyHandler, dataTablesHandler, dataRecordsPublicHandler, sessionStore)
 
 	addr := fmt.Sprintf(":%s", cfg.Port)
 	log.Printf("Starting server on %s (public URL: %s)", addr, cfg.PublicBaseURL)

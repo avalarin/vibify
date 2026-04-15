@@ -12,22 +12,27 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/avalarin/vibify/internal/model"
 	"github.com/avalarin/vibify/internal/repository"
 )
 
 type ToolSet struct {
-	projectRepo *repository.ProjectRepo
-	fileRepo    *repository.FileRepo
-	apiRepo     *repository.APIRepo
-	baseURL     string
+	projectRepo    *repository.ProjectRepo
+	fileRepo       *repository.FileRepo
+	apiRepo        *repository.APIRepo
+	dataTablesRepo *repository.DataTablesRepo
+	dataRecordsRepo *repository.DataRecordsRepo
+	baseURL        string
 }
 
-func NewToolSet(projectRepo *repository.ProjectRepo, fileRepo *repository.FileRepo, apiRepo *repository.APIRepo, baseURL string) *ToolSet {
+func NewToolSet(projectRepo *repository.ProjectRepo, fileRepo *repository.FileRepo, apiRepo *repository.APIRepo, dataTablesRepo *repository.DataTablesRepo, dataRecordsRepo *repository.DataRecordsRepo, baseURL string) *ToolSet {
 	return &ToolSet{
-		projectRepo: projectRepo,
-		fileRepo:    fileRepo,
-		apiRepo:     apiRepo,
-		baseURL:     baseURL,
+		projectRepo:     projectRepo,
+		fileRepo:        fileRepo,
+		apiRepo:         apiRepo,
+		dataTablesRepo:  dataTablesRepo,
+		dataRecordsRepo: dataRecordsRepo,
+		baseURL:         baseURL,
 	}
 }
 
@@ -79,6 +84,106 @@ func (ts *ToolSet) ListTools() []ToolDefinition {
 		"required": ["id"]
 	}`)
 
+	listDataTablesSchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {}
+	}`)
+
+	createDataTableSchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"name": {"type": "string", "description": "Table name (unique per user)"},
+			"description": {"type": "string"},
+			"columns": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"properties": {
+						"name": {"type": "string"},
+						"type": {"type": "string", "enum": ["text","number","decimal","date"]}
+					},
+					"required": ["name","type"]
+				}
+			}
+		},
+		"required": ["name"]
+	}`)
+
+	renameDataTableSchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"id": {"type": "string", "description": "Table UUID"},
+			"name": {"type": "string"}
+		},
+		"required": ["id","name"]
+	}`)
+
+	deleteDataTableSchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"id": {"type": "string", "description": "Table UUID"}
+		},
+		"required": ["id"]
+	}`)
+
+	addColumnSchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"table_id": {"type": "string", "description": "Table UUID"},
+			"name": {"type": "string"},
+			"type": {"type": "string", "enum": ["text","number","decimal","date"]}
+		},
+		"required": ["table_id","name","type"]
+	}`)
+
+	removeColumnSchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"table_id": {"type": "string", "description": "Table UUID"},
+			"column_name": {"type": "string"}
+		},
+		"required": ["table_id","column_name"]
+	}`)
+
+	insertRecordSchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"table_id": {"type": "string", "description": "Table UUID"},
+			"data": {"type": "object", "description": "Column values to insert"}
+		},
+		"required": ["table_id","data"]
+	}`)
+
+	listRecordsSchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"table_id": {"type": "string", "description": "Table UUID"},
+			"filters": {"type": "object", "description": "Optional equality filters"},
+			"limit": {"type": "integer", "default": 100},
+			"offset": {"type": "integer", "default": 0}
+		},
+		"required": ["table_id"]
+	}`)
+
+	updateRecordSchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"table_id": {"type": "string", "description": "Table UUID"},
+			"id": {"type": "string", "description": "Row UUID"},
+			"data": {"type": "object", "description": "Columns to update"}
+		},
+		"required": ["table_id","id","data"]
+	}`)
+
+	deleteRecordSchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"table_id": {"type": "string", "description": "Table UUID"},
+			"id": {"type": "string", "description": "Row UUID"}
+		},
+		"required": ["table_id","id"]
+	}`)
+
 	return []ToolDefinition{
 		{
 			Name:        "publish_page",
@@ -104,6 +209,56 @@ func (ts *ToolSet) ListTools() []ToolDefinition {
 			Name:        "delete_api",
 			Description: "Delete a user-defined HTTP API by ID",
 			InputSchema: deleteAPISchema,
+		},
+		{
+			Name:        "list_data_tables",
+			Description: "List all user-owned data tables with their columns and an example fetch call",
+			InputSchema: listDataTablesSchema,
+		},
+		{
+			Name:        "create_data_table",
+			Description: "Create a new dynamic data table with optional initial columns",
+			InputSchema: createDataTableSchema,
+		},
+		{
+			Name:        "rename_data_table",
+			Description: "Rename a data table",
+			InputSchema: renameDataTableSchema,
+		},
+		{
+			Name:        "delete_data_table",
+			Description: "Delete a data table (only allowed when the table is empty)",
+			InputSchema: deleteDataTableSchema,
+		},
+		{
+			Name:        "add_data_table_column",
+			Description: "Add a column to an existing data table",
+			InputSchema: addColumnSchema,
+		},
+		{
+			Name:        "remove_data_table_column",
+			Description: "Remove a column from a data table",
+			InputSchema: removeColumnSchema,
+		},
+		{
+			Name:        "insert_data_record",
+			Description: "Insert a record into a data table (include 'id' in data to upsert)",
+			InputSchema: insertRecordSchema,
+		},
+		{
+			Name:        "list_data_records",
+			Description: "List records from a data table with optional filters and pagination",
+			InputSchema: listRecordsSchema,
+		},
+		{
+			Name:        "update_data_record",
+			Description: "Update columns on an existing record in a data table",
+			InputSchema: updateRecordSchema,
+		},
+		{
+			Name:        "delete_data_record",
+			Description: "Delete a record from a data table by its UUID",
+			InputSchema: deleteRecordSchema,
 		},
 	}
 }
@@ -135,6 +290,26 @@ func (ts *ToolSet) CallTool(ctx context.Context, userID uuid.UUID, name string, 
 		return ts.updateAPI(ctx, userID, args)
 	case "delete_api":
 		return ts.deleteAPI(ctx, userID, args)
+	case "list_data_tables":
+		return ts.listDataTables(ctx, userID)
+	case "create_data_table":
+		return ts.createDataTable(ctx, userID, args)
+	case "rename_data_table":
+		return ts.renameDataTable(ctx, userID, args)
+	case "delete_data_table":
+		return ts.deleteDataTable(ctx, userID, args)
+	case "add_data_table_column":
+		return ts.addDataTableColumn(ctx, userID, args)
+	case "remove_data_table_column":
+		return ts.removeDataTableColumn(ctx, userID, args)
+	case "insert_data_record":
+		return ts.insertDataRecord(ctx, userID, args)
+	case "list_data_records":
+		return ts.listDataRecords(ctx, userID, args)
+	case "update_data_record":
+		return ts.updateDataRecord(ctx, userID, args)
+	case "delete_data_record":
+		return ts.deleteDataRecord(ctx, userID, args)
 	default:
 		return nil, fmt.Errorf("unknown tool: %s", name)
 	}
@@ -331,6 +506,362 @@ func extractTemplateParams(s string) []string {
 		}
 	}
 	return result
+}
+
+// --- Data Tables tools ---
+
+func (ts *ToolSet) listDataTables(ctx context.Context, userID uuid.UUID) (any, error) {
+	tables, err := ts.dataTablesRepo.ListTables(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list data tables: %w", err)
+	}
+
+	log.Printf("[mcp] list_data_tables userID=%s count=%d", userID, len(tables))
+
+	if len(tables) == 0 {
+		return textResult("No data tables defined yet."), nil
+	}
+
+	var sb strings.Builder
+	sb.WriteString("Data tables:\n\n")
+	for _, t := range tables {
+		cols, err := ts.dataTablesRepo.ListColumns(ctx, t.TableName)
+		if err != nil {
+			return nil, fmt.Errorf("list columns for table %s: %w", t.ID, err)
+		}
+
+		fmt.Fprintf(&sb, "ID: %s\nName: %s\nDescription: %s\nRow limit: %d\n", t.ID.String(), t.Name, t.Description, t.RowLimit)
+
+		if len(cols) > 0 {
+			sb.WriteString("Columns:\n")
+			for _, c := range cols {
+				nullable := "NOT NULL"
+				if c.Nullable {
+					nullable = "NULL"
+				}
+				fmt.Fprintf(&sb, "  - %s (%s, %s)\n", c.Name, c.DataType, nullable)
+			}
+		} else {
+			sb.WriteString("Columns: (none)\n")
+		}
+
+		exampleFetch := fmt.Sprintf(`fetch('/api/data/%s/records?projectId='+window.VIBIFY_PROJECT_ID)
+  .then(r => r.json())`, t.ID.String())
+		fmt.Fprintf(&sb, "Example fetch (JS from published page):\n  %s\n\n", strings.ReplaceAll(exampleFetch, "\n", "\n  "))
+	}
+	return textResult(sb.String()), nil
+}
+
+func (ts *ToolSet) createDataTable(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
+	var params struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Columns     []struct {
+			Name     string `json:"name"`
+			DataType string `json:"type"`
+		} `json:"columns"`
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+	if params.Name == "" {
+		return nil, fmt.Errorf("name is required")
+	}
+
+	cols := make([]model.ColumnDef, 0, len(params.Columns))
+	for _, c := range params.Columns {
+		cols = append(cols, model.ColumnDef{Name: c.Name, DataType: c.DataType})
+	}
+
+	t, err := ts.dataTablesRepo.CreateTable(ctx, userID, params.Name, params.Description, cols)
+	if err != nil {
+		return nil, fmt.Errorf("create data table: %w", err)
+	}
+
+	log.Printf("[mcp] create_data_table id=%s name=%q userID=%s", t.ID, t.Name, userID)
+	return textResult(fmt.Sprintf("Data table created.\nID: %s\nName: %s", t.ID.String(), t.Name)), nil
+}
+
+func (ts *ToolSet) renameDataTable(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
+	var params struct {
+		ID          string `json:"id"`
+		Name        string `json:"name"`
+		Description string `json:"description"`
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+
+	id, err := uuid.Parse(params.ID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid table id: %w", err)
+	}
+
+	t, err := ts.dataTablesRepo.RenameTable(ctx, id, userID, params.Name, params.Description)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("table not found")
+		}
+		return nil, fmt.Errorf("rename data table: %w", err)
+	}
+
+	log.Printf("[mcp] rename_data_table id=%s name=%q userID=%s", t.ID, t.Name, userID)
+	return textResult(fmt.Sprintf("Data table renamed.\nID: %s\nName: %s", t.ID.String(), t.Name)), nil
+}
+
+func (ts *ToolSet) deleteDataTable(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
+	var params struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+
+	id, err := uuid.Parse(params.ID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid table id: %w", err)
+	}
+
+	if err := ts.dataTablesRepo.DropTable(ctx, id, userID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("table not found")
+		}
+		if errors.Is(err, repository.ErrTableNotEmpty) {
+			return nil, fmt.Errorf("table is not empty; delete all records first")
+		}
+		return nil, fmt.Errorf("delete data table: %w", err)
+	}
+
+	log.Printf("[mcp] delete_data_table id=%s userID=%s", id, userID)
+	return textResult(fmt.Sprintf("Data table deleted.\nID: %s", id.String())), nil
+}
+
+func (ts *ToolSet) addDataTableColumn(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
+	var params struct {
+		TableID  string `json:"table_id"`
+		Name     string `json:"name"`
+		DataType string `json:"type"`
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+
+	tableID, err := uuid.Parse(params.TableID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid table_id: %w", err)
+	}
+
+	col := model.ColumnDef{Name: params.Name, DataType: params.DataType}
+	if err := ts.dataTablesRepo.AddColumn(ctx, tableID, userID, col); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("table not found")
+		}
+		return nil, fmt.Errorf("add column: %w", err)
+	}
+
+	log.Printf("[mcp] add_data_table_column tableID=%s col=%q userID=%s", tableID, params.Name, userID)
+	return textResult(fmt.Sprintf("Column %q added to table %s.", params.Name, params.TableID)), nil
+}
+
+func (ts *ToolSet) removeDataTableColumn(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
+	var params struct {
+		TableID    string `json:"table_id"`
+		ColumnName string `json:"column_name"`
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+
+	tableID, err := uuid.Parse(params.TableID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid table_id: %w", err)
+	}
+
+	if err := ts.dataTablesRepo.DropColumn(ctx, tableID, userID, params.ColumnName); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("table not found")
+		}
+		return nil, fmt.Errorf("remove column: %w", err)
+	}
+
+	log.Printf("[mcp] remove_data_table_column tableID=%s col=%q userID=%s", tableID, params.ColumnName, userID)
+	return textResult(fmt.Sprintf("Column %q removed from table %s.", params.ColumnName, params.TableID)), nil
+}
+
+func (ts *ToolSet) insertDataRecord(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
+	var params struct {
+		TableID string         `json:"table_id"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+
+	tableID, err := uuid.Parse(params.TableID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid table_id: %w", err)
+	}
+
+	t, err := ts.dataTablesRepo.GetTable(ctx, tableID, userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("table not found")
+		}
+		return nil, fmt.Errorf("get table: %w", err)
+	}
+
+	if params.Data == nil {
+		params.Data = map[string]any{}
+	}
+
+	// Enforce row limit for plain inserts.
+	_, isUpsert := params.Data["id"]
+	if !isUpsert {
+		count, err := ts.dataRecordsRepo.CountRows(ctx, t.TableName)
+		if err != nil {
+			return nil, fmt.Errorf("count rows: %w", err)
+		}
+		if count >= int64(t.RowLimit) {
+			return nil, fmt.Errorf("row limit (%d) reached", t.RowLimit)
+		}
+	}
+
+	rowID, err := ts.dataRecordsRepo.InsertRow(ctx, t.TableName, params.Data)
+	if err != nil {
+		return nil, fmt.Errorf("insert record: %w", err)
+	}
+
+	log.Printf("[mcp] insert_data_record tableID=%s rowID=%s userID=%s", tableID, rowID, userID)
+	return textResult(fmt.Sprintf("Record inserted.\nID: %s", rowID.String())), nil
+}
+
+func (ts *ToolSet) listDataRecords(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
+	var params struct {
+		TableID string         `json:"table_id"`
+		Filters map[string]any `json:"filters"`
+		Limit   int            `json:"limit"`
+		Offset  int            `json:"offset"`
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+
+	tableID, err := uuid.Parse(params.TableID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid table_id: %w", err)
+	}
+
+	t, err := ts.dataTablesRepo.GetTable(ctx, tableID, userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("table not found")
+		}
+		return nil, fmt.Errorf("get table: %w", err)
+	}
+
+	if params.Limit == 0 {
+		params.Limit = 100
+	}
+
+	opts := repository.ListRowsOptions{
+		Filters: params.Filters,
+		Limit:   params.Limit,
+		Offset:  params.Offset,
+	}
+
+	rows, err := ts.dataRecordsRepo.ListRows(ctx, t.TableName, opts)
+	if err != nil {
+		return nil, fmt.Errorf("list records: %w", err)
+	}
+
+	log.Printf("[mcp] list_data_records tableID=%s count=%d userID=%s", tableID, len(rows), userID)
+
+	if len(rows) == 0 {
+		return textResult("No records found."), nil
+	}
+
+	b, err := json.MarshalIndent(rows, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("marshal records: %w", err)
+	}
+	return textResult(string(b)), nil
+}
+
+func (ts *ToolSet) updateDataRecord(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
+	var params struct {
+		TableID string         `json:"table_id"`
+		ID      string         `json:"id"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+
+	tableID, err := uuid.Parse(params.TableID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid table_id: %w", err)
+	}
+
+	rowID, err := uuid.Parse(params.ID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid row id: %w", err)
+	}
+
+	t, err := ts.dataTablesRepo.GetTable(ctx, tableID, userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("table not found")
+		}
+		return nil, fmt.Errorf("get table: %w", err)
+	}
+
+	if err := ts.dataRecordsRepo.UpdateRow(ctx, t.TableName, rowID, params.Data); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("record not found")
+		}
+		return nil, fmt.Errorf("update record: %w", err)
+	}
+
+	log.Printf("[mcp] update_data_record tableID=%s rowID=%s userID=%s", tableID, rowID, userID)
+	return textResult(fmt.Sprintf("Record updated.\nID: %s", rowID.String())), nil
+}
+
+func (ts *ToolSet) deleteDataRecord(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
+	var params struct {
+		TableID string `json:"table_id"`
+		ID      string `json:"id"`
+	}
+	if err := json.Unmarshal(args, &params); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+
+	tableID, err := uuid.Parse(params.TableID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid table_id: %w", err)
+	}
+
+	rowID, err := uuid.Parse(params.ID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid row id: %w", err)
+	}
+
+	t, err := ts.dataTablesRepo.GetTable(ctx, tableID, userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("table not found")
+		}
+		return nil, fmt.Errorf("get table: %w", err)
+	}
+
+	if err := ts.dataRecordsRepo.DeleteRow(ctx, t.TableName, rowID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("record not found")
+		}
+		return nil, fmt.Errorf("delete record: %w", err)
+	}
+
+	log.Printf("[mcp] delete_data_record tableID=%s rowID=%s userID=%s", tableID, rowID, userID)
+	return textResult(fmt.Sprintf("Record deleted.\nID: %s", rowID.String())), nil
 }
 
 func detectContentType(filename string) string {

@@ -23,6 +23,8 @@ func NewRouter(
 	mcpHandler *MCPHandler,
 	apisHandler *APIsHandler,
 	proxyHandler *ProxyHandler,
+	dataTablesHandler *DataTablesHandler,
+	dataRecordsPublicHandler *DataRecordsPublicHandler,
 	sessionStore *middleware.Store,
 ) http.Handler {
 	r := chi.NewRouter()
@@ -67,10 +69,24 @@ func NewRouter(
 		r.Post("/api/admin/apis", apisHandler.Create)
 		r.Put("/api/admin/apis/{id}", apisHandler.Update)
 		r.Delete("/api/admin/apis/{id}", apisHandler.Delete)
+		r.Get("/api/admin/tables", dataTablesHandler.List)
+		r.Post("/api/admin/tables", dataTablesHandler.Create)
+		r.Get("/api/admin/tables/{id}", dataTablesHandler.Get)
+		r.Put("/api/admin/tables/{id}", dataTablesHandler.Update)
+		r.Delete("/api/admin/tables/{id}", dataTablesHandler.Delete)
+		r.Post("/api/admin/tables/{id}/columns", dataTablesHandler.AddColumn)
+		r.Delete("/api/admin/tables/{id}/columns/{colName}", dataTablesHandler.DropColumn)
+		r.Put("/api/admin/tables/{id}/columns/{colName}", dataTablesHandler.RenameColumn)
 	})
 
 	// Proxy: auth via projectId (public UUID) — no session cookie needed from sandboxed pages
 	r.Post("/api/proxy/call", proxyHandler.Call)
+
+	// Data records: auth via projectId (public UUID)
+	r.Post("/api/data/{tableId}/records", dataRecordsPublicHandler.Insert)
+	r.Get("/api/data/{tableId}/records", dataRecordsPublicHandler.List)
+	r.Put("/api/data/{tableId}/records/{rowId}", dataRecordsPublicHandler.Update)
+	r.Delete("/api/data/{tableId}/records/{rowId}", dataRecordsPublicHandler.Delete)
 
 	// SPA fallback
 	r.Get("/*", spaHandler())
