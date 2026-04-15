@@ -25,6 +25,7 @@ func NewRouter(
 	proxyHandler *ProxyHandler,
 	dataTablesHandler *DataTablesHandler,
 	dataRecordsPublicHandler *DataRecordsPublicHandler,
+	openAPIHandler *OpenAPIHandler,
 	sessionStore *middleware.Store,
 ) http.Handler {
 	r := chi.NewRouter()
@@ -43,6 +44,9 @@ func NewRouter(
 	r.Get("/mcp/{token}/sse", mcpHandler.SSE)
 	r.Post("/mcp/{token}/sse", mcpHandler.StreamableHTTP)
 	r.Post("/mcp/{token}/message", mcpHandler.Message)
+
+	// Public OpenAPI spec — used by agents and developers
+	r.Get("/api/openapi.json", openAPIHandler.Spec)
 
 	// Health check (used by docker rollout script)
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {

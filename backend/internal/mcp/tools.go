@@ -84,6 +84,11 @@ func (ts *ToolSet) ListTools() []ToolDefinition {
 		"required": ["id"]
 	}`)
 
+	getAPIDocsSchema := json.RawMessage(`{
+		"type": "object",
+		"properties": {}
+	}`)
+
 	listDataTablesSchema := json.RawMessage(`{
 		"type": "object",
 		"properties": {}
@@ -211,6 +216,11 @@ func (ts *ToolSet) ListTools() []ToolDefinition {
 			InputSchema: deleteAPISchema,
 		},
 		{
+			Name:        "get_api_docs",
+			Description: "Get the full OpenAPI spec URL and a quick-reference for the Page API (data tables + proxy). Call this before writing fetch() calls in published pages.",
+			InputSchema: getAPIDocsSchema,
+		},
+		{
 			Name:        "list_data_tables",
 			Description: "List all user-owned data tables with their columns and an example fetch call",
 			InputSchema: listDataTablesSchema,
@@ -290,6 +300,8 @@ func (ts *ToolSet) CallTool(ctx context.Context, userID uuid.UUID, name string, 
 		return ts.updateAPI(ctx, userID, args)
 	case "delete_api":
 		return ts.deleteAPI(ctx, userID, args)
+	case "get_api_docs":
+		return ts.getAPIDocs(ctx, userID)
 	case "list_data_tables":
 		return ts.listDataTables(ctx, userID)
 	case "create_data_table":
@@ -510,6 +522,49 @@ func extractTemplateParams(s string) []string {
 
 // --- Data Tables tools ---
 
+func (ts *ToolSet) getAPIDocs(ctx context.Context, userID uuid.UUID) (any, error) {
+	tables, err := ts.dataTablesRepo.ListTables(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list tables: %w", err)
+	}
+
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Full OpenAPI spec: %s/api/openapi.json\n\n", ts.baseURL)
+
+	sb.WriteString("## Page API — quick reference\n\n")
+	sb.WriteString("Auth: all endpoints require `projectId` = window.VIBIFY_PROJECT_ID\n")
+	sb.WriteString("(Vibify injects this variable into every published page automatically)\n\n")
+
+	sb.WriteString("### Data Table Records  /api/data/{tableId}/records\n")
+	sb.WriteString("  READ   GET  ?projectId=...&limit=100&offset=0&col=value  — list rows (add col=value params for filters)\n")
+	sb.WriteString("  INSERT POST {projectId, data:{col:val,...}}               — insert; add id to upsert\n")
+	sb.WriteString("  UPDATE PUT  /{rowId}  {projectId, data:{col:val,...}}     — update row by id\n")
+	sb.WriteString("  DELETE DELETE /{rowId}?projectId=...                      — delete row by id\n\n")
+
+	sb.WriteString("### Proxy API  POST /api/proxy/call\n")
+	sb.WriteString("  {projectId, apiId, params:{key:val,...}}\n\n")
+
+	if len(tables) > 0 {
+		sb.WriteString("### Your tables\n")
+		for _, t := range tables {
+			cols, _ := ts.dataTablesRepo.ListColumns(ctx, t.TableName)
+			var colParts []string
+			for _, c := range cols {
+				colParts = append(colParts, c.Name+"("+c.DataType+")")
+			}
+			colStr := "(no columns)"
+			if len(colParts) > 0 {
+				colStr = strings.Join(colParts, ", ")
+			}
+			fmt.Fprintf(&sb, "  %s  id=%s  columns: %s\n", t.Name, t.ID.String(), colStr)
+		}
+	} else {
+		sb.WriteString("### Your tables\n  (none yet — use create_data_table to create one)\n")
+	}
+
+	return textResult(sb.String()), nil
+}
+
 func (ts *ToolSet) listDataTables(ctx context.Context, userID uuid.UUID) (any, error) {
 	tables, err := ts.dataTablesRepo.ListTables(ctx, userID)
 	if err != nil {
@@ -545,9 +600,53 @@ func (ts *ToolSet) listDataTables(ctx context.Context, userID uuid.UUID) (any, e
 			sb.WriteString("Columns: (none)\n")
 		}
 
-		exampleFetch := fmt.Sprintf(`fetch('/api/data/%s/records?projectId='+window.VIBIFY_PROJECT_ID)
-  .then(r => r.json())`, t.ID.String())
-		fmt.Fprintf(&sb, "Example fetch (JS from published page):\n  %s\n\n", strings.ReplaceAll(exampleFetch, "\n", "\n  "))
+		tableID := t.ID.String()
+		// Build a column hint for the insert example
+		var insertColHints strings.Builder
+		for _, c := range cols {
+			fmt.Fprintf(&insertColHints, "    %q: \"<value>\",\n", c.Name)
+		}
+
+		examples := fmt.Sprintf(
+			`// READ — list records (add &col=value for equality filters)
+fetch('/api/data/%s/records?projectId='+window.VIBIFY_PROJECT_ID+'&limit=100&offset=0')
+  .then(r => r.json()).then(rows => console.log(rows))
+
+// INSERT — create new record
+fetch('/api/data/%s/records', {
+  method: 'POST',
+  headers: {'Content-Type':'application/json'},
+  body: JSON.stringify({ projectId: window.VIBIFY_PROJECT_ID, data: {
+%s  }})
+}).then(r => r.json()).then(row => console.log(row))
+
+// UPSERT — insert or update by id
+fetch('/api/data/%s/records', {
+  method: 'POST',
+  headers: {'Content-Type':'application/json'},
+  body: JSON.stringify({ projectId: window.VIBIFY_PROJECT_ID, data: { id: "<existing-uuid>",
+%s  }})
+}).then(r => r.json())
+
+// UPDATE — update a specific record
+fetch('/api/data/%s/records/<row-uuid>', {
+  method: 'PUT',
+  headers: {'Content-Type':'application/json'},
+  body: JSON.stringify({ projectId: window.VIBIFY_PROJECT_ID, data: { col: "new_value" }})
+}).then(r => r.json())
+
+// DELETE — delete a specific record
+fetch('/api/data/%s/records/<row-uuid>?projectId='+window.VIBIFY_PROJECT_ID, {
+  method: 'DELETE'
+})`,
+			tableID,
+			tableID, insertColHints.String(),
+			tableID, insertColHints.String(),
+			tableID,
+			tableID,
+		)
+		fmt.Fprintf(&sb, "JS examples (from published page, window.VIBIFY_PROJECT_ID is auto-injected):\n  %s\n\n",
+			strings.ReplaceAll(examples, "\n", "\n  "))
 	}
 	return textResult(sb.String()), nil
 }
