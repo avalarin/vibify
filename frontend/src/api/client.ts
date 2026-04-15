@@ -167,6 +167,12 @@ export const api = {
     return res.json();
   },
 
+  async getTable(id: string): Promise<DataTable> {
+    const res = await fetch(`/api/admin/tables/${id}`);
+    if (!res.ok) throw new Error('Failed to get table');
+    return res.json();
+  },
+
   async createTable(data: CreateDataTableRequest): Promise<DataTable> {
     const res = await fetch('/api/admin/tables', {
       method: 'POST',

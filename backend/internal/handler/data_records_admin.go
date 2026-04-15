@@ -83,7 +83,7 @@ func (h *DataRecordsAdminHandler) List(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.dataRecordsRepo.ListRows(r.Context(), t.TableName, opts)
 	if err != nil {
 		log.Printf("[data_records_admin] list error tableID=%s: %v", t.ID, err)
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 
@@ -117,7 +117,7 @@ func (h *DataRecordsAdminHandler) Insert(w http.ResponseWriter, r *http.Request)
 	id, err := h.dataRecordsRepo.InsertRow(r.Context(), t.TableName, body.Data)
 	if err != nil {
 		log.Printf("[data_records_admin] insert error tableID=%s: %v", t.ID, err)
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 
@@ -147,6 +147,10 @@ func (h *DataRecordsAdminHandler) Update(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+	if len(body.Data) == 0 {
+		writeError(w, http.StatusBadRequest, "data is required")
+		return
+	}
 
 	if err := h.dataRecordsRepo.UpdateRow(r.Context(), t.TableName, rowID, body.Data); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -154,7 +158,7 @@ func (h *DataRecordsAdminHandler) Update(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		log.Printf("[data_records_admin] update error tableID=%s rowID=%d: %v", t.ID, rowID, err)
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 

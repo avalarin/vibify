@@ -33,15 +33,14 @@ export default function TableDataPage() {
   const [columnForm, setColumnForm] = useState({ name: '', type: 'text' });
   const [formError, setFormError] = useState<string | null>(null);
   const [formLoading, setFormLoading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   // Load table metadata
   const loadTable = useCallback(async () => {
     if (!tableId) return;
     try {
-      const tables = await api.listTables();
-      const found = tables.find(t => t.id === tableId);
-      if (found) setTable(found);
-      else navigate('/admin');
+      const t = await api.getTable(tableId);
+      setTable(t);
     } catch {
       navigate('/admin');
     }
@@ -172,6 +171,7 @@ export default function TableDataPage() {
   const reactTable = useReactTable({
     data: records,
     columns: tanstackColumns,
+    getRowId: row => String(row['id']),
     state: { rowSelection },
     onRowSelectionChange: setRowSelection,
     enableRowSelection: true,
@@ -179,13 +179,11 @@ export default function TableDataPage() {
     getCoreRowModel: getCoreRowModel(),
   });
 
+  // rowSelection keys are now DB id strings (via getRowId above)
   const selectedIds = Object.keys(rowSelection)
     .filter(k => rowSelection[k])
-    .map(k => {
-      const row = reactTable.getRowModel().rows[parseInt(k)];
-      return row ? (row.original['id'] as number) : null;
-    })
-    .filter((id): id is number => id !== null);
+    .map(k => parseInt(k))
+    .filter(id => !isNaN(id));
 
   // --- Row handlers ---
 
@@ -236,24 +234,30 @@ export default function TableDataPage() {
   }
 
   async function handleDeleteOne(record: DataRecord) {
-    if (!tableId) return;
+    if (!tableId || deleting) return;
     if (!window.confirm('Delete this record? This cannot be undone.')) return;
+    setDeleting(true);
     try {
       await api.deleteRecord(tableId, record['id'] as number);
       await loadRecords(page);
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Failed to delete record');
+    } finally {
+      setDeleting(false);
     }
   }
 
   async function handleBulkDelete() {
-    if (!tableId || selectedIds.length === 0) return;
+    if (!tableId || selectedIds.length === 0 || deleting) return;
     if (!window.confirm(`Delete ${selectedIds.length} selected record(s)? This cannot be undone.`)) return;
+    setDeleting(true);
     try {
       await api.bulkDeleteRecords(tableId, selectedIds);
       await loadRecords(page);
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Failed to bulk delete records');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -349,8 +353,8 @@ export default function TableDataPage() {
           {selectedIds.length > 0 && (
             <div style={styles.bulkToolbar}>
               <span style={styles.bulkCount}>{selectedIds.length} selected</span>
-              <button onClick={handleBulkDelete} style={styles.bulkDeleteBtn}>
-                Delete {selectedIds.length} selected
+              <button onClick={handleBulkDelete} style={styles.bulkDeleteBtn} disabled={deleting}>
+                {deleting ? 'Deleting...' : `Delete ${selectedIds.length} selected`}
               </button>
             </div>
           )}
