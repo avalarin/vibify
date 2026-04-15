@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -178,9 +179,20 @@ func (h *DataRecordsPublicHandler) List(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, rows)
 }
 
+// parseRowID parses a rowId URL param as int64 (BIGSERIAL tables) or uuid.UUID (legacy tables).
+func parseRowID(s string) (any, error) {
+	if id, err := strconv.ParseInt(s, 10, 64); err == nil {
+		return id, nil
+	}
+	if uid, err := uuid.Parse(s); err == nil {
+		return uid, nil
+	}
+	return nil, fmt.Errorf("invalid rowId")
+}
+
 // Update modifies columns in an existing record. projectId and data are in the JSON body.
 func (h *DataRecordsPublicHandler) Update(w http.ResponseWriter, r *http.Request) {
-	rowID, err := strconv.ParseInt(chi.URLParam(r, "rowId"), 10, 64)
+	rowID, err := parseRowID(chi.URLParam(r, "rowId"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid rowId")
 		return
@@ -220,7 +232,7 @@ func (h *DataRecordsPublicHandler) Update(w http.ResponseWriter, r *http.Request
 
 // Delete removes a record. projectId is a query parameter.
 func (h *DataRecordsPublicHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	rowID, err := strconv.ParseInt(chi.URLParam(r, "rowId"), 10, 64)
+	rowID, err := parseRowID(chi.URLParam(r, "rowId"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid rowId")
 		return

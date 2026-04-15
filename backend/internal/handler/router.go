@@ -90,6 +90,7 @@ func NewRouter(
 	r.Post("/api/data/{tableId}/records", dataRecordsPublicHandler.Insert)
 	r.Get("/api/data/{tableId}/records", dataRecordsPublicHandler.List)
 	r.Put("/api/data/{tableId}/records/{rowId}", dataRecordsPublicHandler.Update)
+	r.Patch("/api/data/{tableId}/records/{rowId}", dataRecordsPublicHandler.Update)
 	r.Delete("/api/data/{tableId}/records/{rowId}", dataRecordsPublicHandler.Delete)
 
 	// SPA fallback
@@ -101,7 +102,7 @@ func NewRouter(
 func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)

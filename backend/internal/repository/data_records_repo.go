@@ -189,8 +189,9 @@ func (r *DataRecordsRepo) ListRows(ctx context.Context, tableName string, opts L
 }
 
 // UpdateRow updates the specified columns for a given row ID and sets updated_at.
+// rowID may be int64 (BIGSERIAL tables) or uuid.UUID (legacy UUID tables).
 // Returns pgx.ErrNoRows if the row does not exist.
-func (r *DataRecordsRepo) UpdateRow(ctx context.Context, tableName string, rowID int64, values map[string]any) error {
+func (r *DataRecordsRepo) UpdateRow(ctx context.Context, tableName string, rowID any, values map[string]any) error {
 	if len(values) == 0 {
 		return fmt.Errorf("no columns to update")
 	}
@@ -236,9 +237,9 @@ func (r *DataRecordsRepo) UpdateRow(ctx context.Context, tableName string, rowID
 	return nil
 }
 
-// DeleteRow deletes a row by its integer id.
+// DeleteRow deletes a row by its id (int64 for BIGSERIAL tables, uuid.UUID for legacy UUID tables).
 // Returns pgx.ErrNoRows if the row does not exist.
-func (r *DataRecordsRepo) DeleteRow(ctx context.Context, tableName string, rowID int64) error {
+func (r *DataRecordsRepo) DeleteRow(ctx context.Context, tableName string, rowID any) error {
 	tableIdent := pgx.Identifier{physicalTableName(tableName)}.Sanitize()
 	query := fmt.Sprintf("DELETE FROM %s WHERE %s = $1", tableIdent, pgx.Identifier{"id"}.Sanitize())
 	tag, err := r.db.Exec(ctx, query, rowID)

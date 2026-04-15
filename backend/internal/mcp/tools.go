@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -886,10 +887,31 @@ func (ts *ToolSet) listDataRecords(ctx context.Context, userID uuid.UUID, args j
 	return textResult(string(b)), nil
 }
 
+// parseRecordID converts a JSON-decoded id value (float64 from JSON number, or string for UUID)
+// to the appropriate Go type for the database (int64 or uuid.UUID).
+func parseRecordID(raw any) (any, error) {
+	switch v := raw.(type) {
+	case float64:
+		return int64(v), nil
+	case string:
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+			return n, nil
+		}
+		if uid, err := uuid.Parse(v); err == nil {
+			return uid, nil
+		}
+		return nil, fmt.Errorf("id must be an integer or UUID string")
+	case nil:
+		return nil, fmt.Errorf("id is required")
+	default:
+		return nil, fmt.Errorf("id must be an integer or string, got %T", raw)
+	}
+}
+
 func (ts *ToolSet) updateDataRecord(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
 	var params struct {
 		TableID string         `json:"table_id"`
-		ID      int64          `json:"id"`
+		RawID   any            `json:"id"`
 		Data    map[string]any `json:"data"`
 	}
 	if err := json.Unmarshal(args, &params); err != nil {
@@ -901,10 +923,10 @@ func (ts *ToolSet) updateDataRecord(ctx context.Context, userID uuid.UUID, args 
 		return nil, fmt.Errorf("invalid table_id: %w", err)
 	}
 
-	if params.ID == 0 {
-		return nil, fmt.Errorf("id is required")
+	rowID, err := parseRecordID(params.RawID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid id: %w", err)
 	}
-	rowID := params.ID
 
 	t, err := ts.dataTablesRepo.GetTable(ctx, tableID, userID)
 	if err != nil {
@@ -921,14 +943,14 @@ func (ts *ToolSet) updateDataRecord(ctx context.Context, userID uuid.UUID, args 
 		return nil, fmt.Errorf("update record: %w", err)
 	}
 
-	log.Printf("[mcp] update_data_record tableID=%s rowID=%d userID=%s", tableID, rowID, userID)
-	return textResult(fmt.Sprintf("Record updated.\nID: %d", rowID)), nil
+	log.Printf("[mcp] update_data_record tableID=%s rowID=%v userID=%s", tableID, rowID, userID)
+	return textResult(fmt.Sprintf("Record updated.\nID: %v", rowID)), nil
 }
 
 func (ts *ToolSet) deleteDataRecord(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
 	var params struct {
 		TableID string `json:"table_id"`
-		ID      int64  `json:"id"`
+		RawID   any    `json:"id"`
 	}
 	if err := json.Unmarshal(args, &params); err != nil {
 		return nil, fmt.Errorf("invalid arguments: %w", err)
@@ -939,10 +961,10 @@ func (ts *ToolSet) deleteDataRecord(ctx context.Context, userID uuid.UUID, args 
 		return nil, fmt.Errorf("invalid table_id: %w", err)
 	}
 
-	if params.ID == 0 {
-		return nil, fmt.Errorf("id is required")
+	rowID, err := parseRecordID(params.RawID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid id: %w", err)
 	}
-	rowID := params.ID
 
 	t, err := ts.dataTablesRepo.GetTable(ctx, tableID, userID)
 	if err != nil {
@@ -959,8 +981,8 @@ func (ts *ToolSet) deleteDataRecord(ctx context.Context, userID uuid.UUID, args 
 		return nil, fmt.Errorf("delete record: %w", err)
 	}
 
-	log.Printf("[mcp] delete_data_record tableID=%s rowID=%d userID=%s", tableID, rowID, userID)
-	return textResult(fmt.Sprintf("Record deleted.\nID: %d", rowID)), nil
+	log.Printf("[mcp] delete_data_record tableID=%s rowID=%v userID=%s", tableID, rowID, userID)
+	return textResult(fmt.Sprintf("Record deleted.\nID: %v", rowID)), nil
 }
 
 func detectContentType(filename string) string {
