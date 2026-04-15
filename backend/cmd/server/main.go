@@ -100,6 +100,7 @@ func main() {
 	proxyHandler := handler.NewProxyHandler(apiRepo, projectRepo)
 	dataTablesHandler := handler.NewDataTablesHandler(dataTablesRepo)
 	dataRecordsPublicHandler := handler.NewDataRecordsPublicHandler(dataTablesRepo, dataRecordsRepo, projectRepo)
+	dataRecordsAdminHandler := handler.NewDataRecordsAdminHandler(dataTablesRepo, dataRecordsRepo)
 	openAPIHandler := handler.NewOpenAPIHandler(cfg.PublicBaseURL)
 
 	// Background: delete expired auth codes every 10 minutes
@@ -114,7 +115,7 @@ func main() {
 	}()
 
 	// Router
-	router := handler.NewRouter(authHandler, adminHandler, inviteHandler, pagesHandler, mcpHandler, apisHandler, proxyHandler, dataTablesHandler, dataRecordsPublicHandler, openAPIHandler, sessionStore)
+	router := handler.NewRouter(authHandler, adminHandler, inviteHandler, pagesHandler, mcpHandler, apisHandler, proxyHandler, dataTablesHandler, dataRecordsPublicHandler, dataRecordsAdminHandler, openAPIHandler, sessionStore)
 
 	addr := fmt.Sprintf(":%s", cfg.Port)
 	log.Printf("Starting server on %s (public URL: %s)", addr, cfg.PublicBaseURL)

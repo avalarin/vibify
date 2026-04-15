@@ -1,3 +1,5 @@
+export type DataRecord = Record<string, unknown>;
+
 export interface AdminMe {
   email: string;
   mcp_url: string;
@@ -211,5 +213,50 @@ export const api = {
   async dropColumn(tableId: string, colName: string): Promise<void> {
     const res = await fetch(`/api/admin/tables/${tableId}/columns/${colName}`, { method: 'DELETE' });
     if (!res.ok) throw new Error('Failed to delete column');
+  },
+
+  async listRecords(tableId: string, limit: number, offset: number): Promise<DataRecord[]> {
+    const res = await fetch(`/api/admin/tables/${tableId}/records?limit=${limit}&offset=${offset}`);
+    if (!res.ok) throw new Error('Failed to list records');
+    return res.json();
+  },
+
+  async createRecord(tableId: string, data: DataRecord): Promise<{ id: number }> {
+    const res = await fetch(`/api/admin/tables/${tableId}/records`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error((body as { error?: string }).error ?? 'Failed to create record');
+    }
+    return res.json();
+  },
+
+  async updateRecord(tableId: string, rowId: number, data: DataRecord): Promise<void> {
+    const res = await fetch(`/api/admin/tables/${tableId}/records/${rowId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error((body as { error?: string }).error ?? 'Failed to update record');
+    }
+  },
+
+  async deleteRecord(tableId: string, rowId: number): Promise<void> {
+    const res = await fetch(`/api/admin/tables/${tableId}/records/${rowId}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete record');
+  },
+
+  async bulkDeleteRecords(tableId: string, ids: number[]): Promise<void> {
+    const res = await fetch(`/api/admin/tables/${tableId}/records`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    });
+    if (!res.ok) throw new Error('Failed to bulk delete records');
   },
 };

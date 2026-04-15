@@ -25,6 +25,7 @@ func NewRouter(
 	proxyHandler *ProxyHandler,
 	dataTablesHandler *DataTablesHandler,
 	dataRecordsPublicHandler *DataRecordsPublicHandler,
+	dataRecordsAdminHandler *DataRecordsAdminHandler,
 	openAPIHandler *OpenAPIHandler,
 	sessionStore *middleware.Store,
 ) http.Handler {
@@ -81,6 +82,11 @@ func NewRouter(
 		r.Post("/api/admin/tables/{id}/columns", dataTablesHandler.AddColumn)
 		r.Delete("/api/admin/tables/{id}/columns/{colName}", dataTablesHandler.DropColumn)
 		r.Put("/api/admin/tables/{id}/columns/{colName}", dataTablesHandler.RenameColumn)
+		r.Get("/api/admin/tables/{id}/records", dataRecordsAdminHandler.List)
+		r.Post("/api/admin/tables/{id}/records", dataRecordsAdminHandler.Insert)
+		r.Put("/api/admin/tables/{id}/records/{rowId}", dataRecordsAdminHandler.Update)
+		r.Delete("/api/admin/tables/{id}/records/{rowId}", dataRecordsAdminHandler.DeleteOne)
+		r.Delete("/api/admin/tables/{id}/records", dataRecordsAdminHandler.BulkDelete)
 	})
 
 	// Proxy: auth via projectId (public UUID) — no session cookie needed from sandboxed pages

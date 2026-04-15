@@ -386,6 +386,9 @@ export default function AdminPage() {
                     <p style={styles.apiDesc}>{t.description}</p>
                   )}
                   <div style={styles.apiCardActions}>
+                    <button onClick={() => navigate(`/admin/tables/${t.id}`)} style={styles.smallBtn}>
+                      Open
+                    </button>
                     <button onClick={() => openEditTable(t)} style={styles.smallBtn}>
                       Edit
                     </button>

@@ -250,3 +250,15 @@ func (r *DataRecordsRepo) DeleteRow(ctx context.Context, tableName string, rowID
 	}
 	return nil
 }
+
+// BulkDeleteRows deletes multiple rows by their integer ids in a single query.
+// Silently succeeds if none of the ids exist.
+func (r *DataRecordsRepo) BulkDeleteRows(ctx context.Context, tableName string, ids []int64) error {
+	tableIdent := pgx.Identifier{physicalTableName(tableName)}.Sanitize()
+	query := fmt.Sprintf("DELETE FROM %s WHERE %s = ANY($1)", tableIdent, pgx.Identifier{"id"}.Sanitize())
+	_, err := r.db.Exec(ctx, query, ids)
+	if err != nil {
+		return fmt.Errorf("bulk delete rows: %w", err)
+	}
+	return nil
+}
