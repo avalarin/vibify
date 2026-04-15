@@ -117,7 +117,7 @@ func (h *DataRecordsPublicHandler) Insert(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, map[string]string{"id": id.String()})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
 }
 
 // List returns records from a table. projectId is a required query parameter.
@@ -180,8 +180,7 @@ func (h *DataRecordsPublicHandler) List(w http.ResponseWriter, r *http.Request) 
 
 // Update modifies columns in an existing record. projectId and data are in the JSON body.
 func (h *DataRecordsPublicHandler) Update(w http.ResponseWriter, r *http.Request) {
-	rowIDStr := chi.URLParam(r, "rowId")
-	rowID, err := uuid.Parse(rowIDStr)
+	rowID, err := strconv.ParseInt(chi.URLParam(r, "rowId"), 10, 64)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid rowId")
 		return
@@ -221,8 +220,7 @@ func (h *DataRecordsPublicHandler) Update(w http.ResponseWriter, r *http.Request
 
 // Delete removes a record. projectId is a query parameter.
 func (h *DataRecordsPublicHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	rowIDStr := chi.URLParam(r, "rowId")
-	rowID, err := uuid.Parse(rowIDStr)
+	rowID, err := strconv.ParseInt(chi.URLParam(r, "rowId"), 10, 64)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid rowId")
 		return

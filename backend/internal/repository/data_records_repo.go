@@ -10,6 +10,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// normaliseValue converts types that don't marshal cleanly to JSON-friendly equivalents.
+// pgx returns UUID columns as [16]byte; convert those to formatted UUID strings.
+func normaliseValue(v any) any {
+	if b, ok := v.([16]byte); ok {
+		return uuid.UUID(b).String()
+	}
+	return v
+}
+
 // DataRecordsRepo handles DML operations on user-managed dynamic tables.
 type DataRecordsRepo struct {
 	db *pgxpool.Pool
@@ -31,41 +40,23 @@ func (r *DataRecordsRepo) CountRows(ctx context.Context, tableName string) (int6
 }
 
 // InsertRow inserts a new row or upserts if the "id" key is present in values.
-// All column names in values are validated. Returns the row's UUID.
-func (r *DataRecordsRepo) InsertRow(ctx context.Context, tableName string, values map[string]any) (uuid.UUID, error) {
-	// Validate all user-supplied column names.
+// All column names in values are validated. Returns the row's integer id.
+func (r *DataRecordsRepo) InsertRow(ctx context.Context, tableName string, values map[string]any) (int64, error) {
 	for col := range values {
 		if col == "id" {
-			continue // id is handled specially
+			continue
 		}
 		if !validColumnName(col) {
-			return uuid.Nil, fmt.Errorf("invalid column name: %q", col)
+			return 0, fmt.Errorf("invalid column name: %q", col)
 		}
 	}
 
 	tableIdent := pgx.Identifier{physicalTableName(tableName)}.Sanitize()
+	idIdent := pgx.Identifier{"id"}.Sanitize()
 
-	// Separate the optional id from data columns.
-	var rowID *uuid.UUID
-	if raw, ok := values["id"]; ok {
-		switch v := raw.(type) {
-		case string:
-			parsed, err := uuid.Parse(v)
-			if err != nil {
-				return uuid.Nil, fmt.Errorf("invalid id value: %w", err)
-			}
-			rowID = &parsed
-		case uuid.UUID:
-			rowID = &v
-		default:
-			return uuid.Nil, fmt.Errorf("id must be a UUID string")
-		}
-	}
-
-	// Build column list and placeholder list from data values (excluding "id").
+	// Build column/placeholder lists from data values excluding "id".
 	cols := make([]string, 0, len(values))
 	args := make([]any, 0, len(values))
-
 	for col, val := range values {
 		if col == "id" {
 			continue
@@ -75,12 +66,13 @@ func (r *DataRecordsRepo) InsertRow(ctx context.Context, tableName string, value
 	}
 
 	var query string
-	if rowID != nil {
-		// Upsert: explicit id provided.
+	rawID, hasID := values["id"]
+	if hasID {
+		// Upsert: caller supplied an explicit id.
 		idArg := len(args) + 1
-		args = append(args, *rowID)
+		args = append(args, rawID)
 
-		allCols := append([]string{pgx.Identifier{"id"}.Sanitize()}, cols...)
+		allCols := append([]string{idIdent}, cols...)
 		allCols = append(allCols, pgx.Identifier{"created_at"}.Sanitize(), pgx.Identifier{"updated_at"}.Sanitize())
 
 		placeholders := make([]string, 0, len(allCols))
@@ -90,7 +82,6 @@ func (r *DataRecordsRepo) InsertRow(ctx context.Context, tableName string, value
 		}
 		placeholders = append(placeholders, "NOW()", "NOW()")
 
-		// Build SET clause for the DO UPDATE branch (skip id and created_at).
 		var setClauses []string
 		for i, col := range cols {
 			setClauses = append(setClauses, fmt.Sprintf("%s = $%d", col, i+1))
@@ -98,45 +89,35 @@ func (r *DataRecordsRepo) InsertRow(ctx context.Context, tableName string, value
 		setClauses = append(setClauses, fmt.Sprintf("%s = NOW()", pgx.Identifier{"updated_at"}.Sanitize()))
 
 		query = fmt.Sprintf(
-			`INSERT INTO %s (%s) VALUES (%s)
-			 ON CONFLICT (%s) DO UPDATE SET %s
-			 RETURNING %s`,
+			`INSERT INTO %s (%s) VALUES (%s) ON CONFLICT (%s) DO UPDATE SET %s RETURNING %s`,
 			tableIdent,
 			strings.Join(allCols, ", "),
 			strings.Join(placeholders, ", "),
-			pgx.Identifier{"id"}.Sanitize(),
+			idIdent,
 			strings.Join(setClauses, ", "),
-			pgx.Identifier{"id"}.Sanitize(),
+			idIdent,
 		)
+	} else if len(cols) == 0 {
+		query = fmt.Sprintf(`INSERT INTO %s DEFAULT VALUES RETURNING %s`, tableIdent, idIdent)
 	} else {
-		// Plain insert: database generates id and timestamps.
-		if len(cols) == 0 {
-			query = fmt.Sprintf(
-				`INSERT INTO %s DEFAULT VALUES RETURNING %s`,
-				tableIdent,
-				pgx.Identifier{"id"}.Sanitize(),
-			)
-		} else {
-			allCols := append(cols, pgx.Identifier{"created_at"}.Sanitize(), pgx.Identifier{"updated_at"}.Sanitize())
-			placeholders := make([]string, len(cols))
-			for i := range cols {
-				placeholders[i] = fmt.Sprintf("$%d", i+1)
-			}
-			allPlaceholders := append(placeholders, "NOW()", "NOW()")
-
-			query = fmt.Sprintf(
-				`INSERT INTO %s (%s) VALUES (%s) RETURNING %s`,
-				tableIdent,
-				strings.Join(allCols, ", "),
-				strings.Join(allPlaceholders, ", "),
-				pgx.Identifier{"id"}.Sanitize(),
-			)
+		allCols := append(cols, pgx.Identifier{"created_at"}.Sanitize(), pgx.Identifier{"updated_at"}.Sanitize())
+		placeholders := make([]string, len(cols))
+		for i := range cols {
+			placeholders[i] = fmt.Sprintf("$%d", i+1)
 		}
+		allPlaceholders := append(placeholders, "NOW()", "NOW()")
+		query = fmt.Sprintf(
+			`INSERT INTO %s (%s) VALUES (%s) RETURNING %s`,
+			tableIdent,
+			strings.Join(allCols, ", "),
+			strings.Join(allPlaceholders, ", "),
+			idIdent,
+		)
 	}
 
-	var id uuid.UUID
+	var id int64
 	if err := r.db.QueryRow(ctx, query, args...).Scan(&id); err != nil {
-		return uuid.Nil, fmt.Errorf("insert row: %w", err)
+		return 0, fmt.Errorf("insert row: %w", err)
 	}
 	return id, nil
 }
@@ -200,7 +181,7 @@ func (r *DataRecordsRepo) ListRows(ctx context.Context, tableName string, opts L
 		fields := rows.FieldDescriptions()
 		row := make(map[string]any, len(fields))
 		for i, fd := range fields {
-			row[string(fd.Name)] = values[i]
+			row[string(fd.Name)] = normaliseValue(values[i])
 		}
 		result = append(result, row)
 	}
@@ -209,7 +190,7 @@ func (r *DataRecordsRepo) ListRows(ctx context.Context, tableName string, opts L
 
 // UpdateRow updates the specified columns for a given row ID and sets updated_at.
 // Returns pgx.ErrNoRows if the row does not exist.
-func (r *DataRecordsRepo) UpdateRow(ctx context.Context, tableName string, rowID uuid.UUID, values map[string]any) error {
+func (r *DataRecordsRepo) UpdateRow(ctx context.Context, tableName string, rowID int64, values map[string]any) error {
 	if len(values) == 0 {
 		return fmt.Errorf("no columns to update")
 	}
@@ -255,9 +236,9 @@ func (r *DataRecordsRepo) UpdateRow(ctx context.Context, tableName string, rowID
 	return nil
 }
 
-// DeleteRow deletes a row by its UUID.
+// DeleteRow deletes a row by its integer id.
 // Returns pgx.ErrNoRows if the row does not exist.
-func (r *DataRecordsRepo) DeleteRow(ctx context.Context, tableName string, rowID uuid.UUID) error {
+func (r *DataRecordsRepo) DeleteRow(ctx context.Context, tableName string, rowID int64) error {
 	tableIdent := pgx.Identifier{physicalTableName(tableName)}.Sanitize()
 	query := fmt.Sprintf("DELETE FROM %s WHERE %s = $1", tableIdent, pgx.Identifier{"id"}.Sanitize())
 	tag, err := r.db.Exec(ctx, query, rowID)

@@ -174,7 +174,7 @@ func (ts *ToolSet) ListTools() []ToolDefinition {
 		"type": "object",
 		"properties": {
 			"table_id": {"type": "string", "description": "Table UUID"},
-			"id": {"type": "string", "description": "Row UUID"},
+			"id": {"type": "integer", "description": "Row integer ID"},
 			"data": {"type": "object", "description": "Columns to update"}
 		},
 		"required": ["table_id","id","data"]
@@ -184,7 +184,7 @@ func (ts *ToolSet) ListTools() []ToolDefinition {
 		"type": "object",
 		"properties": {
 			"table_id": {"type": "string", "description": "Table UUID"},
-			"id": {"type": "string", "description": "Row UUID"}
+			"id": {"type": "integer", "description": "Row integer ID"}
 		},
 		"required": ["table_id","id"]
 	}`)
@@ -267,7 +267,7 @@ func (ts *ToolSet) ListTools() []ToolDefinition {
 		},
 		{
 			Name:        "delete_data_record",
-			Description: "Delete a record from a data table by its UUID",
+			Description: "Delete a record from a data table by its integer ID",
 			InputSchema: deleteRecordSchema,
 		},
 	}
@@ -830,8 +830,8 @@ func (ts *ToolSet) insertDataRecord(ctx context.Context, userID uuid.UUID, args 
 		return nil, fmt.Errorf("insert record: %w", err)
 	}
 
-	log.Printf("[mcp] insert_data_record tableID=%s rowID=%s userID=%s", tableID, rowID, userID)
-	return textResult(fmt.Sprintf("Record inserted.\nID: %s", rowID.String())), nil
+	log.Printf("[mcp] insert_data_record tableID=%s rowID=%d userID=%s", tableID, rowID, userID)
+	return textResult(fmt.Sprintf("Record inserted.\nID: %d", rowID)), nil
 }
 
 func (ts *ToolSet) listDataRecords(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
@@ -889,7 +889,7 @@ func (ts *ToolSet) listDataRecords(ctx context.Context, userID uuid.UUID, args j
 func (ts *ToolSet) updateDataRecord(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
 	var params struct {
 		TableID string         `json:"table_id"`
-		ID      string         `json:"id"`
+		ID      int64          `json:"id"`
 		Data    map[string]any `json:"data"`
 	}
 	if err := json.Unmarshal(args, &params); err != nil {
@@ -901,10 +901,10 @@ func (ts *ToolSet) updateDataRecord(ctx context.Context, userID uuid.UUID, args 
 		return nil, fmt.Errorf("invalid table_id: %w", err)
 	}
 
-	rowID, err := uuid.Parse(params.ID)
-	if err != nil {
-		return nil, fmt.Errorf("invalid row id: %w", err)
+	if params.ID == 0 {
+		return nil, fmt.Errorf("id is required")
 	}
+	rowID := params.ID
 
 	t, err := ts.dataTablesRepo.GetTable(ctx, tableID, userID)
 	if err != nil {
@@ -921,14 +921,14 @@ func (ts *ToolSet) updateDataRecord(ctx context.Context, userID uuid.UUID, args 
 		return nil, fmt.Errorf("update record: %w", err)
 	}
 
-	log.Printf("[mcp] update_data_record tableID=%s rowID=%s userID=%s", tableID, rowID, userID)
-	return textResult(fmt.Sprintf("Record updated.\nID: %s", rowID.String())), nil
+	log.Printf("[mcp] update_data_record tableID=%s rowID=%d userID=%s", tableID, rowID, userID)
+	return textResult(fmt.Sprintf("Record updated.\nID: %d", rowID)), nil
 }
 
 func (ts *ToolSet) deleteDataRecord(ctx context.Context, userID uuid.UUID, args json.RawMessage) (any, error) {
 	var params struct {
 		TableID string `json:"table_id"`
-		ID      string `json:"id"`
+		ID      int64  `json:"id"`
 	}
 	if err := json.Unmarshal(args, &params); err != nil {
 		return nil, fmt.Errorf("invalid arguments: %w", err)
@@ -939,10 +939,10 @@ func (ts *ToolSet) deleteDataRecord(ctx context.Context, userID uuid.UUID, args 
 		return nil, fmt.Errorf("invalid table_id: %w", err)
 	}
 
-	rowID, err := uuid.Parse(params.ID)
-	if err != nil {
-		return nil, fmt.Errorf("invalid row id: %w", err)
+	if params.ID == 0 {
+		return nil, fmt.Errorf("id is required")
 	}
+	rowID := params.ID
 
 	t, err := ts.dataTablesRepo.GetTable(ctx, tableID, userID)
 	if err != nil {
@@ -959,8 +959,8 @@ func (ts *ToolSet) deleteDataRecord(ctx context.Context, userID uuid.UUID, args 
 		return nil, fmt.Errorf("delete record: %w", err)
 	}
 
-	log.Printf("[mcp] delete_data_record tableID=%s rowID=%s userID=%s", tableID, rowID, userID)
-	return textResult(fmt.Sprintf("Record deleted.\nID: %s", rowID.String())), nil
+	log.Printf("[mcp] delete_data_record tableID=%s rowID=%d userID=%s", tableID, rowID, userID)
+	return textResult(fmt.Sprintf("Record deleted.\nID: %d", rowID)), nil
 }
 
 func detectContentType(filename string) string {

@@ -144,7 +144,7 @@ func (r *DataTablesRepo) CreateTable(ctx context.Context, userID uuid.UUID, name
 	tableIdent := pgx.Identifier{physicalTableName(slug)}.Sanitize()
 	ddl := fmt.Sprintf(
 		`CREATE TABLE %s (
-			id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			id         BIGSERIAL PRIMARY KEY,
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
 		tableIdent,
